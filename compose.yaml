@@ -1,0 +1,31 @@
+services:
+  worker:
+    build: .
+    command: ["worker", "${GSM_WORKSPACE:?Choose a workspace}"]
+    env_file: .env
+    volumes:
+      - ./data/${GSM_WORKSPACE}:/data/${GSM_WORKSPACE}
+      - ./projects/${GSM_WORKSPACE}:/projects:ro
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    healthcheck:
+      test: ["CMD", "test", "-s", "/data/${GSM_WORKSPACE}/gsm.sqlite"]
+      interval: 5s
+      timeout: 3s
+      retries: 6
+  dashboard:
+    depends_on:
+      worker:
+        condition: service_healthy
+    build: .
+    command: ["serve", "${GSM_WORKSPACE}"]
+    environment:
+      GSM_BIND: 0.0.0.0
+      GSM_PASSWORD: ${GSM_PASSWORD:?Set a dashboard password}
+    volumes:
+      - ./data/${GSM_WORKSPACE}:/data/${GSM_WORKSPACE}:ro
+    ports: ["127.0.0.1:${GSM_PORT:-8787}:8787"]
+    restart: unless-stopped
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]

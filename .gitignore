@@ -1,0 +1,12 @@
+node_modules/
+.env*
+!.env.example
+*.pem
+*.db*
+*.sqlite*
+data/
+.gsm/
+*.log
+.DS_Store
+coverage/
+projects/

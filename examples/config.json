@@ -1,0 +1,11 @@
+{
+  "workspace": "demo",
+  "local": [{ "name": "example", "path": "/projects/example" }],
+  "schedule": {
+    "timezone": "Europe/Paris",
+    "everyHours": 24,
+    "weeklyDay": "Mon",
+    "weeklyHour": 8
+  },
+  "feeds": true
+}

@@ -1,0 +1,148 @@
+#!/usr/bin/env bun
+import { parseArgs } from "node:util";
+import { resolve, basename } from "node:path";
+import { ZodError } from "zod";
+import { init, load, slug, directory } from "./policy";
+import { collect } from "./collect";
+import { Store } from "./store";
+import { issues, label, gaps, prompt, digest } from "./report";
+import { tick } from "./notify";
+import { serve } from "./web";
+
+const usage = `GSM · Git Security Monitor
+
+  gsm init NAME [DIRECTORY]           Create a local workspace
+  gsm check NAME                      Validate configuration
+  gsm scan NAME [--json]              Save a scan without sending notifications
+  gsm findings NAME [--json]          List the latest findings
+  gsm prompt NAME PROJECT ADVISORY    Write a remediation prompt to stdout
+  gsm report NAME                     Preview a weekly email
+  gsm tick NAME                       Run due jobs and deliver notifications
+  gsm worker NAME                     Check schedules once a minute
+  gsm serve NAME [--port 8787]        Open a read-only dashboard server
+
+GSM_HOME defaults to ~/.gsm. Each command selects one workspace.`;
+async function main() {
+  process.umask(0o077);
+  const { positionals: args, values } = parseArgs({
+    args: process.argv.slice(2),
+    allowPositionals: true,
+    options: {
+      help: { type: "boolean", short: "h" },
+      json: { type: "boolean" },
+      port: { type: "string" },
+    },
+  });
+  const [command, name, project, id] = args;
+  if (!command || command === "help" || values.help) {
+    console.log(usage);
+    return;
+  }
+  if (
+    !name ||
+    ![
+      "init",
+      "check",
+      "scan",
+      "findings",
+      "report",
+      "worker",
+      "tick",
+      "serve",
+      "prompt",
+    ].includes(command) ||
+    (command === "prompt"
+      ? args.length !== 4
+      : args.length > (command === "init" ? 3 : 2)) ||
+    (values.json && !["scan", "findings"].includes(command)) ||
+    (values.port && command !== "serve")
+  )
+    throw Error(usage);
+  slug.parse(name);
+  if (command === "init") {
+    const path = resolve(project ?? ".");
+    console.log("Created " + init(name, path, basename(path)));
+    return;
+  }
+  const config = load(name);
+  if (command === "check") {
+    console.log("Valid configuration · " + directory(name));
+    return;
+  }
+  const db = new Store(config, undefined, command === "serve");
+  if (command === "serve") {
+    serve(db, Number(values.port ?? 8787));
+    return;
+  }
+  if (command === "worker") {
+    console.log("GSM worker · " + name);
+    while (true) {
+      try {
+        const before = db.latest()?.time;
+        const report = await tick(db);
+        if (report.time !== before)
+          console.log(
+            report.time,
+            name,
+            issues(report).length,
+            "findings,",
+            gaps(report).length,
+            "coverage gaps",
+          );
+      } catch (e) {
+        console.error(new Date().toISOString(), safe(e));
+      }
+      await Bun.sleep(60000);
+    }
+  }
+  try {
+    let report = db.latest();
+    if (command === "scan")
+      report = await db.exclusive(async () => {
+        const r = await collect(config);
+        db.save(r);
+        return r;
+      });
+    if (command === "tick") report = await tick(db);
+    if (!report) throw Error("No matching scan. Run gsm scan " + name);
+    if (command === "prompt") {
+      console.log(prompt(report, project, id));
+      return;
+    }
+    if (command === "report") {
+      console.log(digest(report));
+      return;
+    }
+    if (values.json) console.log(JSON.stringify(report, null, 2));
+    else {
+      const rows = issues(report);
+      console.log(
+        name +
+          " · " +
+          report.time +
+          " · " +
+          report.projects.length +
+          " projects · " +
+          rows.length +
+          " findings",
+      );
+      for (const g of gaps(report)) console.error("Coverage: " + g);
+      for (const group of rows) console.log(label(group));
+    }
+    if ((command === "scan" || command === "tick") && gaps(report).length)
+      process.exitCode = 2;
+  } finally {
+    db.db.close();
+  }
+}
+function safe(e: unknown) {
+  if (e instanceof ZodError)
+    return e.issues.map((i) => i.path.join(".") + " " + i.message).join("\n");
+  if (e instanceof SyntaxError)
+    return "Invalid JSON in workspace configuration or stored report";
+  return e instanceof Error ? e.message : "Operation failed";
+}
+main().catch((e) => {
+  console.error("gsm: " + safe(e));
+  process.exitCode = 1;
+});

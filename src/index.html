@@ -1,0 +1,74 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Findings · GSM</title>
+    <link rel="stylesheet" href="/dashboard.css" />
+    <script defer src="/dashboard.js"></script>
+  </head>
+  <body>
+    <header>
+      <nav>
+        <svg
+          width="32"
+          height="28"
+          viewBox="0 0 32 28"
+          fill="currentColor"
+          aria-hidden="true"
+        >
+          <path
+            d="M1 20h5v7H1zM9 14h5v13H9zM17 8h5v19h-5zM25 1h5v26h-5z"
+          /></svg
+        ><strong>GSM</strong><span>Git Security Monitor</span
+        ><b id="workspace"></b>
+      </nav>
+    </header>
+    <main>
+      <div class="top">
+        <h1>Findings</h1>
+        <span id="time" role="status">Loading scan…</span>
+      </div>
+      <details hidden>
+        <summary></summary>
+        <ul id="warnings"></ul>
+      </details>
+      <div class="filters">
+        <input
+          type="search"
+          aria-label="Search findings"
+          placeholder="Search advisory or package"
+          id="search"
+        /><select id="projects" aria-label="Project">
+          <option value="">All projects</option></select
+        ><select id="severity" aria-label="Severity">
+          <option value="">All severities</option>
+          <option>Critical</option>
+          <option>High</option>
+          <option>Medium</option>
+          <option>Low</option>
+          <option>Unknown</option>
+          <option>KEV</option></select
+        ><output id="count"></output>
+      </div>
+      <div class="grid">
+        <section id="list" aria-label="Findings"></section>
+        <aside id="detail" hidden>
+          <div class="meta">
+            <span id="project"></span><span id="level"></span>
+          </div>
+          <h2 id="id"></h2>
+          <a id="link" target="_blank" rel="noopener noreferrer"
+            >Open advisory</a
+          >
+          <h3>Affected dependencies</h3>
+          <div id="packages"></div>
+          <h3>Agent prompt</h3>
+          <textarea readonly aria-label="Agent prompt"></textarea
+          ><button id="copy">Copy prompt</button
+          ><span id="status" role="status"></span>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>

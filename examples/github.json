@@ -1,0 +1,22 @@
+{
+  "workspace": "demo",
+  "github": {
+    "owner": "example-org",
+    "ownerId": 12345678,
+    "repositories": ["billing-api", "storefront"],
+    "auth": { "tokenEnv": "DEMO_GH_TOKEN" },
+    "dependabot": true
+  },
+  "schedule": {
+    "timezone": "Europe/Paris",
+    "everyHours": 6,
+    "weeklyDay": "Mon",
+    "weeklyHour": 8
+  },
+  "email": {
+    "smtpUrlEnv": "DEMO_SMTP_URL",
+    "from": "monitor@example.org",
+    "to": ["security@example.org"]
+  },
+  "slack": { "webhookEnv": "DEMO_SLACK_URL" }
+}
