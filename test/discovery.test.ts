@@ -8,7 +8,12 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { discover, ownerLogin, refreshRepositories } from "../src/discovery";
+import {
+  discover,
+  ownerLogin,
+  refreshRepositories,
+  reloadConfig,
+} from "../src/discovery";
 import {
   createWorkspace,
   defaultSchedule,
@@ -173,6 +178,29 @@ test("a failed refresh preserves the selection and fixed lists bypass discovery"
       throw Error("unexpected request");
     }),
   ).toEqual(fixed);
+});
+
+test("dashboard permits managed inventory updates without accepting owner or policy changes", () => {
+  const config = settings.parse({
+    workspace: "sample",
+    schedule: defaultSchedule,
+    github: { owner: org.login, ownerId: org.id, repositories: ["api"] },
+  });
+  const file = createWorkspace(config, true);
+  const updated = settings.parse({
+    ...config,
+    github: { ...config.github, repositories: ["web"] },
+  });
+  writeFileSync(file, JSON.stringify(updated));
+  expect(() => reloadConfig(config)).toThrow("configuration changed");
+  expect(reloadConfig(config, true)).toEqual(updated);
+  writeFileSync(
+    file,
+    JSON.stringify({ ...updated, github: { ...updated.github, ownerId: 456 } }),
+  );
+  expect(() => reloadConfig(config, true)).toThrow("configuration changed");
+  writeFileSync(file, JSON.stringify({ ...updated, feeds: !updated.feeds }));
+  expect(() => reloadConfig(config, true)).toThrow("configuration changed");
 });
 
 // Exercise the real CLI and auth code with no live credentials or network.

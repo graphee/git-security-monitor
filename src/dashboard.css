@@ -262,6 +262,38 @@ textarea {
   font-size: 13px;
   display: block;
 }
+#time {
+  margin-left: auto;
+}
+#refresh:not([hidden]) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-width: 148px;
+  padding: 9px 14px;
+  background: white;
+  color: var(--accent);
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  font-weight: 600;
+}
+#refresh:hover:enabled {
+  background: #def4eb;
+}
+#refresh:disabled {
+  cursor: progress;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #refresh:disabled svg {
+    animation: spin 1.2s linear infinite;
+  }
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
 #group,
 #copy {
   border: 0;
@@ -340,6 +372,11 @@ section button:focus-visible {
   }
   .filters {
     gap: 8px;
+  }
+  #time {
+    order: 1;
+    width: 100%;
+    margin-left: 0;
   }
   .top {
     margin: 16px 0;

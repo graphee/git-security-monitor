@@ -7,7 +7,7 @@ import { planWorkspace, type AddOptions } from "./discovery";
 import { Store } from "./store";
 import { issues, label, gaps, prompt, digest } from "./report";
 import { tickIfIdle } from "./notify";
-import { serve } from "./web";
+import { scanWorkspace, serve } from "./web";
 
 const usage = `GSM · Git Security Monitor
 
@@ -20,7 +20,8 @@ const usage = `GSM · Git Security Monitor
   gsm report NAME                     Preview a weekly email
   gsm tick NAME                       Run due jobs and deliver notifications
   gsm worker NAME                     Check schedules once a minute
-  gsm serve NAME [NAME ...] [--port 8787]  Serve a read-only dashboard
+  gsm serve NAME [NAME ...] [--port 8787] [--allow-scan]
+    Serve a read-only dashboard. Add --allow-scan for manual scans on loopback.
 
 Add options:
   --personal           Discover only repositories owned by your signed-in account
@@ -106,6 +107,7 @@ async function main() {
       help: { type: "boolean", short: "h" },
       json: { type: "boolean" },
       port: { type: "string" },
+      "allow-scan": { type: "boolean" },
     },
   });
   const [command, name, project, id] = args;
@@ -130,7 +132,7 @@ async function main() {
       ? args.length !== 4
       : command !== "serve" && args.length > (command === "init" ? 3 : 2)) ||
     (values.json && !["scan", "findings"].includes(command)) ||
-    (values.port && command !== "serve")
+    ((values.port || values["allow-scan"]) && command !== "serve")
   )
     throw Error(usage);
   slug.parse(name);
@@ -145,7 +147,11 @@ async function main() {
       names,
       (workspace) => new Store(load(workspace), undefined, true),
     );
-    serve(stores, Number(values.port ?? 8787));
+    serve(
+      stores,
+      Number(values.port ?? 8787),
+      values["allow-scan"] ? scanWorkspace : undefined,
+    );
     return;
   }
   const config = load(name);

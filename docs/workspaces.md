@@ -25,6 +25,20 @@ GSM opens only the named databases, each read-only. Findings, coverage gaps and 
 
 **Everyone with access to this dashboard can view every listed workspace.** For client access, serve a single name in a separate deployment with its own credentials. The standard Compose setup mounts just one workspace.
 
+## Refresh a scan
+
+The native dashboard is read-only by default. To enable **Refresh scan**, start it on a trusted machine with the same project access, Trivy installation and GitHub credentials you use for `gsm scan`.
+
+```sh
+bun src/cli.ts serve personal team --allow-scan
+```
+
+Select a workspace, then click **Refresh scan**. The scan covers all configured projects in that workspace regardless of your filters. It refreshes automatic repository selections and saves a snapshot. You can switch workspaces or close the tab while it runs. Leave the dashboard process running. When the scan finishes, review any coverage warnings.
+
+Repeated requests join the running dashboard scan. If a separate worker or CLI job holds the lock, wait for that job to finish and try again. Manual scans send no notifications. The worker uses the latest snapshot to determine when the next scan is due and handles scheduled delivery.
+
+This option requires `GSM_BIND=127.0.0.1` (the default). Anyone with dashboard access can start a scan for any listed workspace. Keep the standard Docker Compose dashboard read-only.
+
 ## Local projects with Docker
 
 The standard [Compose file](../compose.yaml) runs a worker and a read-only dashboard. It is separate from the disposable quick start. These instructions assume a fresh checkout and a POSIX shell.

@@ -10,7 +10,7 @@ let selected,
 async function start() {
   const response = await fetch("./api");
   if (!response.ok) throw Error();
-  const data = await response.json();
+  let data = await response.json();
   const path = (name) => "/w/" + encodeURIComponent(name) + "/";
   const base = path(data.workspace);
   document.title = data.workspace + " · Findings · GSM";
@@ -29,16 +29,6 @@ async function start() {
   } else {
     $("#workspace-name").textContent = data.workspace;
   }
-  $("#time").textContent = data.time
-    ? "Scanned " + new Date(data.time).toLocaleString()
-    : "No scans yet";
-  if (data.gaps.length) {
-    $("details").hidden = false;
-    $("summary").textContent =
-      "Incomplete coverage · " + data.gaps.length + " checks to review";
-    for (const g of data.gaps) $("#warnings").append(tag("li", g));
-  }
-  for (const p of data.projects) $("#projects").add(new Option(p, p));
   const list = $("#list"),
     detail = $("#detail"),
     groupButton = $("#group"),
@@ -168,7 +158,9 @@ async function start() {
         tag(
           "p",
           !data.time
-            ? "Run gsm scan " + data.workspace
+            ? data.scan
+              ? "Refresh the scan to check this workspace."
+              : "Run gsm scan " + data.workspace
             : data.rows.length
               ? "No matching findings"
               : "No findings recorded",
@@ -202,7 +194,77 @@ async function start() {
   }
   for (const el of document.querySelectorAll(".filters input, .filters select"))
     el.oninput = render;
-  render();
+  const refresh = $("#refresh"),
+    time = $("#time");
+  function update() {
+    time.textContent = data.time
+      ? "Scanned " + new Date(data.time).toLocaleString()
+      : "No scans yet";
+    $("details").hidden = !data.gaps.length;
+    $("summary").textContent =
+      "Incomplete coverage · " + data.gaps.length + " checks to review";
+    $("#warnings").replaceChildren(...data.gaps.map((g) => tag("li", g)));
+    const projects = $("#projects"),
+      project = projects.value;
+    projects.replaceChildren(new Option("All projects", ""));
+    for (const p of data.projects) projects.add(new Option(p, p));
+    if (data.projects.includes(project)) projects.value = project;
+    render();
+  }
+  async function scan(resume = false) {
+    refresh.disabled = true;
+    refresh.setAttribute("aria-busy", "true");
+    $("#refresh span").textContent = "Scanning…";
+    time.textContent = data.time
+      ? "Showing results from " + new Date(data.time).toLocaleString()
+      : "Scanning " + data.workspace + "…";
+    try {
+      let options = resume
+        ? undefined
+        : {
+            method: "POST",
+            referrerPolicy: "same-origin",
+            headers: { "X-GSM-Action": "scan" },
+          };
+      while (true) {
+        const response = await fetch(base + "scan", options);
+        if (!response.ok) throw Error();
+        const { state } = await response.json();
+        if (state === "busy") {
+          time.textContent =
+            "Workspace busy. Try again when the current job finishes.";
+          return;
+        }
+        if (state === "complete") break;
+        if (state !== "running") {
+          time.textContent = "Scan failed. Check the workspace and try again.";
+          return;
+        }
+        options = undefined;
+        await new Promise((resolve) => setTimeout(resolve, 1500));
+      }
+      const result = await fetch(base + "api");
+      if (!result.ok) throw Error();
+      const next = await result.json();
+      if (next.workspace !== data.workspace) throw Error();
+      data = next;
+      update();
+    } catch {
+      time.textContent =
+        "Couldn’t load the scan status. Reload the page to check.";
+    } finally {
+      refresh.disabled = false;
+      refresh.removeAttribute("aria-busy");
+      $("#refresh span").textContent = "Refresh scan";
+    }
+  }
+  update();
+  if (data.scan) {
+    refresh.hidden = false;
+    refresh.title = "Scan all projects in " + data.workspace;
+    refresh.onclick = () => scan();
+    if (data.scan === "running") scan(true);
+  }
 }
 start().catch(() => {
   $("#time").textContent = "Scan unavailable. Reload to try again.";

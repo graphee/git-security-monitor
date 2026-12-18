@@ -10,7 +10,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
-import { dashboard } from "../src/web";
+import { dashboard, scanWorkspace } from "../src/web";
 import { collect, local, targets } from "../src/collect";
 import {
   type Report,
@@ -581,4 +581,107 @@ test("single dashboard preserves legacy routes and authentication protects works
     "Basic " + btoa("gsm:example-password"),
   );
   expect((await protectedDashboard(authorized)).status).toBe(200);
+});
+
+const origin = "http://127.0.0.1:8787";
+function scanRequest(path = "/w/alpha/scan", body?: string) {
+  return new Request(origin + path, {
+    method: "POST",
+    headers: { origin, "X-GSM-Action": "scan" },
+    body,
+  });
+}
+
+test("manual dashboard scans require opt-in, an authorized local origin and a listed workspace", async () => {
+  let calls = 0;
+  const run = async () => {
+    calls++;
+  };
+  const readOnly = dashboard([db]);
+  expect((await readOnly(scanRequest())).status).toBe(405);
+  expect(
+    (await (await readOnly(new Request(origin + "/api"))).json()).scan,
+  ).toBeUndefined();
+  expect((await dashboard([db], "secret", run)(scanRequest())).status).toBe(
+    401,
+  );
+  const handle = dashboard([db], undefined, run);
+  for (const key of ["origin", "X-GSM-Action"]) {
+    const req = scanRequest();
+    req.headers.delete(key);
+    expect((await handle(req)).status).toBe(403);
+  }
+  const cross = scanRequest();
+  cross.headers.set("origin", "http://127.0.0.1:1234");
+  expect((await handle(cross)).status).toBe(403);
+  expect((await handle(scanRequest("/scan"))).status).toBe(405);
+  expect((await handle(scanRequest("/w/other/scan"))).status).toBe(404);
+  expect(
+    (await handle(scanRequest("/w/alpha/scan?workspace=other"))).status,
+  ).toBe(400);
+  expect((await handle(scanRequest(undefined, "other"))).status).toBe(400);
+  expect(calls).toBe(0);
+});
+
+test("dashboard joins repeated requests, isolates scan status and keeps failures private", async () => {
+  init("beta", home);
+  const beta = new Store(load("beta"));
+  db.save(r);
+  const other = structuredClone(r);
+  other.workspace = "beta";
+  other.projects[0].findings[0].package = "beta-only";
+  beta.save(other);
+  const pending = Promise.withResolvers<void>();
+  const calls: string[] = [];
+  const handle = dashboard([db, beta], undefined, async (view) => {
+    calls.push(view.config.workspace);
+    if (view === beta) throw Error("Private scanner details");
+    await pending.promise;
+    db.save({ ...r, time: "2026-06-02T00:00:00Z" });
+  });
+  const read = async (path: string) =>
+    (await handle(new Request(origin + path))).json();
+  try {
+    expect((await handle(scanRequest())).status).toBe(202);
+    expect((await handle(scanRequest())).status).toBe(202);
+    expect((await read("/w/alpha/api")).time).toBe(r.time);
+    expect(await read("/w/beta/scan")).toEqual({ state: "idle" });
+    await handle(scanRequest("/w/beta/scan"));
+    expect(await read("/w/beta/scan")).toEqual({ state: "failed" });
+    expect(await read("/w/alpha/scan")).toEqual({ state: "running" });
+    expect(calls).toEqual(["alpha", "beta"]);
+    pending.resolve();
+    await Bun.sleep(0);
+    expect((await read("/w/alpha/api")).scan).toBe("complete");
+    expect((await read("/w/alpha/api")).time).toBe("2026-06-02T00:00:00Z");
+    expect(beta.latest()).toEqual(other);
+  } finally {
+    beta.db.close();
+  }
+});
+
+test("manual scans honor the worker lock and update a read-only view without notifications", async () => {
+  writeFileSync(join(directory("alpha"), "config.json"), JSON.stringify(c));
+  const view = new Store(load("alpha"), undefined, true);
+  const handle = dashboard([view], undefined, scanWorkspace);
+  try {
+    await db.exclusive(async () => {
+      await handle(scanRequest());
+      await Bun.sleep(0);
+      const result = await handle(new Request(origin + "/w/alpha/scan"));
+      expect(await result.json()).toEqual({ state: "busy" });
+      expect(view.latest()).toBeUndefined();
+    });
+    await scanWorkspace(view);
+    expect(view.latest()?.workspace).toBe("alpha");
+    expect(view.latest()?.projects[0].gaps.length).toBeGreaterThan(0);
+    expect(() => view.put("key", "value")).toThrow();
+    writeFileSync(
+      join(directory("alpha"), "config.json"),
+      JSON.stringify({ ...c, local: [{ name: "new", path: home }] }),
+    );
+    await expect(scanWorkspace(view)).rejects.toThrow("configuration changed");
+  } finally {
+    view.db.close();
+  }
 });

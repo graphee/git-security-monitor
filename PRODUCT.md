@@ -4,7 +4,7 @@ Developers supervising independent clients select repositories per workspace and
 
 ## Platform
 
-CLI and self-hosted web. The initial dashboard is a read-only companion for reviewing findings and preparing fixes. Delivery and scanning run independently of the browser.
+CLI and self-hosted web. The dashboard is read-only by default for reviewing findings and preparing fixes. A local operator can opt into manual scans of the selected workspace. Scheduling and delivery run independently of the browser.
 
 ## Stack
 

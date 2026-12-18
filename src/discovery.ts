@@ -165,17 +165,24 @@ export async function planWorkspace(url: string, options: AddOptions) {
 // processes. Other configuration changes still require a restart.
 export function managedConfig(current: Config) {
   if (!current.github?.activeDays) return current;
+  return reloadConfig(current);
+}
+
+// A trusted scan launcher may manage the repository list externally. Every
+// other change, including the owner and credentials, requires a restart.
+export function reloadConfig(
+  current: Config,
+  allowRepositoryChanges = Boolean(current.github?.activeDays),
+) {
   const disk = load(current.workspace);
-  if (
-    !disk.github ||
-    !isDeepStrictEqual(
-      {
-        ...disk,
-        github: { ...disk.github, repositories: current.github.repositories },
-      },
-      current,
-    )
-  )
+  const comparable =
+    allowRepositoryChanges && disk.github && current.github
+      ? {
+          ...disk,
+          github: { ...disk.github, repositories: current.github.repositories },
+        }
+      : disk;
+  if (!isDeepStrictEqual(comparable, current))
     throw Error(
       "Workspace configuration changed. Restart the dashboard or worker.",
     );

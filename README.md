@@ -132,6 +132,8 @@ Open [127.0.0.1:8787](http://127.0.0.1:8787). The native dashboard listens on lo
 
 To [switch workspaces on one port](docs/workspaces.md#switch-workspaces-on-one-port), start the dashboard with the names of the workspaces you want to review, for example `bun src/cli.ts serve personal team`. Anyone with dashboard access can view every workspace you list.
 
+To enable **Refresh scan** on a trusted local machine, run `bun src/cli.ts serve personal team --allow-scan`. Select a workspace and click the button beside the last scan time. GSM scans the whole selected workspace, keeps your filters and updates the results automatically. [Manual scans](docs/workspaces.md#refresh-a-scan) are optional and limited to loopback.
+
 ## Add a GitHub organization
 
 From the checkout, replace the example URL with an organization you’re authorized to monitor.
@@ -187,7 +189,7 @@ Run `bun link` from the checkout to expose `gsm` on your Bun binary path, or sub
 | `gsm prompt NAME PROJECT ADVISORY` | Print a fix request for one advisory. |
 | `gsm tick NAME` | Run due scans and notifications once, useful with an external scheduler. |
 | `gsm worker NAME` | Run a tick at startup and check every minute. |
-| `gsm serve NAME [NAME ...] [--port 8787]` | Serve one or more existing workspaces in the read-only dashboard. |
+| `gsm serve NAME [NAME ...] [--port 8787] [--allow-scan]` | Open the dashboard. It is read-only by default. |
 
 `add --scan`, `scan` and `tick` exit with **2** for coverage gaps and **1** for command or delivery failures. Check warnings even when there are no findings.
 
