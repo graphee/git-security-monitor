@@ -16,6 +16,7 @@
   <a href="#how-gsm-fits-with-other-tools">Compare tools</a> ·
   <a href="#scan-your-own-project">Scan a project</a> ·
   <a href="docs/workspaces.md">Configure monitoring</a> ·
+  <a href="#privacy--data-flow">Privacy &amp; data flow</a> ·
   <a href="#cli-reference">CLI reference</a> ·
   <a href="https://github.com/graphee/git-security-monitor/releases/latest">Latest release</a>
 </p>
@@ -30,7 +31,7 @@ Run a one-off check in the terminal or leave a worker running. Each **workspace*
 
 Try two workspaces and four sample projects with Docker Compose v2. You’ll need internet access for the container build and Trivy’s vulnerability database. No GitHub account, API keys or local projects are required.
 
-[Download the v0.1.0 Docker demo](https://github.com/graphee/git-security-monitor/releases/download/v0.1.0/gsm-demo-0.1.0.zip), extract it and run the following command inside the extracted folder.
+[Download the latest source ZIP](https://github.com/graphee/git-security-monitor/archive/refs/heads/main.zip), extract it and run this command inside the extracted folder.
 
 ```sh
 docker compose -f compose.demo.yaml up --build
@@ -46,6 +47,8 @@ docker compose -f compose.demo.yaml up --build
 ```
 
 </details>
+
+The [v0.1.0 demo ZIP](https://github.com/graphee/git-security-monitor/releases/download/v0.1.0/gsm-demo-0.1.0.zip) predates these [privacy defaults](#privacy--data-flow) and leaves Trivy telemetry and version checks enabled.
 
 1. Wait for both scans to finish. Open [127.0.0.1:8788](http://127.0.0.1:8788) and sign in as `gsm` with the **Demo password** printed in the terminal.
 2. In **demo-store**, open a finding to inspect the affected file, package and patched version.
@@ -83,6 +86,30 @@ Use GSM to see which fixes need attention today across repositories and what cha
 | [Trivy](https://trivy.dev/docs/latest/target/filesystem/) | Scans filesystems and [container images](https://trivy.dev/docs/latest/target/container_image/), among other targets. | GSM runs Trivy on selected dependency files and adds scheduling, history, weekly email and critical Slack alerts. Keep separate image and secret scans. |
 
 For example, one `requests` upgrade may resolve several findings. Review any existing PR, group the remaining work for that project, then test and rescan after merging. Check [scan coverage](#what-a-scan-covers) before treating a clean report as evidence of a fix.
+
+## Privacy & Data Flow
+
+**GSM runs Trivy on your machine or self-hosted server.** It does not upload project files to a scanning service. For GitHub projects, GSM requests the default branch’s file list and downloads only [supported dependency and runtime files](#what-a-scan-covers). It can also read open Dependabot alerts when authorized. It never clones the full repository.
+
+```mermaid
+flowchart TD
+    github["GitHub API"] -->|Selected files and alerts| gsm
+    feeds["Trivy, CISA, Node.js and NuGet"] -->|Advisory updates| scan
+    subgraph host["Your machine or server"]
+        files["Local checkout"] -->|Selected files| gsm["GSM"]
+        gsm -->|Dependency and runtime data| scan["Trivy and GSM checks"]
+        scan -->|Findings| store[("SQLite per workspace")]
+        store --> view["CLI and dashboard"]
+        store --> worker["Scheduled notifications"]
+    end
+    worker -.->|If configured| alerts["Email or Slack"]
+    view -.->|Manual copy and paste| agent["Coding agent"]
+```
+
+- **Network access** is still needed for GitHub scans, database updates and optional CISA, Node.js and NuGet feeds. GSM compares versions against downloaded advisories locally.
+- **Trivy** runs with [telemetry](https://trivy.dev/docs/latest/advanced/telemetry/) and version checks disabled (`--disable-telemetry`, `--skip-version-check`). GSM also uses `--offline-scan` to avoid remote dependency lookups. [Vulnerability database downloads](https://trivy.dev/docs/latest/advanced/air-gap/) remain enabled so scans can use current advisories.
+- **Storage** is local to the host. GSM removes temporary manifest copies after each scan. Each workspace has its own unencrypted SQLite history. Anyone with access to a shared dashboard can see all workspaces it serves. Use [separate deployments](SECURITY.md) for different audiences.
+- **Sharing** is optional. Email and Slack can disclose repository names, packages and vulnerabilities to configured recipients. GSM generates prompts locally and never calls an AI service. Review the details before pasting a prompt into a coding agent.
 
 ## Scan your own project
 

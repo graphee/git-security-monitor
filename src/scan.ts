@@ -100,6 +100,8 @@ export async function scanFiles(dir: string) {
       "trivy",
       "fs",
       "--quiet",
+      "--disable-telemetry",
+      "--skip-version-check",
       "--offline-scan",
       "--list-all-pkgs",
       "--scanners",

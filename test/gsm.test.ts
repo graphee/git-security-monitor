@@ -1,6 +1,7 @@
 import { test, expect, beforeEach, afterEach } from "bun:test";
 import {
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync,
   symlinkSync,
@@ -128,6 +129,33 @@ test("selected GitHub repos must match login and ID", () => {
   expect(() =>
     verifyRepo(cfg, "one", { ...repo, owner: { login: "sample", id: 124 } }),
   ).toThrow();
+});
+test("Trivy disables telemetry and version checks but still updates its database", () => {
+  // Capture the scanner arguments without installing Trivy or using the network.
+  writeFileSync(
+    join(home, "trivy"),
+    `#!/bin/sh
+printf '%s\\n' "$@" > args.txt
+echo '{}'
+`,
+    { mode: 0o700 },
+  );
+  const child = Bun.spawnSync(
+    [
+      process.execPath,
+      "-e",
+      'import { scanFiles } from "./src/scan"; await scanFiles(process.env.GSM_HOME)',
+    ],
+    { cwd: join(import.meta.dir, ".."), env: { GSM_HOME: home, PATH: home } },
+  );
+  expect(child.exitCode).toBe(0);
+  const args = readFileSync(join(home, "args.txt"), "utf8").trim().split("\n");
+  expect(args[0]).toBe("fs");
+  expect(args).toContain("--disable-telemetry");
+  expect(args).toContain("--skip-version-check");
+  expect(args).toContain("--offline-scan");
+  expect(args).not.toContain("--skip-db-update");
+  expect(args).not.toContain("--skip-java-db-update");
 });
 test("local scans consume selected files only", async () => {
   writeFileSync(join(home, "requirements.txt"), "example==0.1");
