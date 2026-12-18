@@ -32,7 +32,7 @@ bun test
 
 ## Exercise the dashboard safely
 
-For a disposable single-workspace demo, follow the [Docker quick start](README.md#quick-start). For the workspace selector, run the following in a POSIX shell with Trivy on `PATH`. This creates two synthetic projects in a temporary directory. Scans can download advisory data. The example packages are never installed.
+For a disposable two-workspace demo, follow the [Docker quick start](README.md#quick-start). To exercise the workspace selector without Docker, run the following in a POSIX shell with Trivy on `PATH`. This creates two synthetic projects in a temporary directory. Scans can download advisory data. The example packages are never installed.
 
 ```sh
 (

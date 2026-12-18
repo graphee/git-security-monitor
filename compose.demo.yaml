@@ -14,8 +14,25 @@ services:
     entrypoint: ["/bin/sh", "-ec"]
     command:
       - |
-        mkdir -p /tmp/example /tmp/gsm/demo
+        umask 077
+        mkdir -p /tmp/gsm/demo-store /tmp/gsm/demo /tmp/example
+        mkdir -p /tmp/catalog-import /tmp/checkout-api /tmp/order-sync
+        printf 'PyYAML==5.3.1\n' > /tmp/catalog-import/requirements.txt
+        printf 'Flask==2.2.2\n' > /tmp/checkout-api/requirements.txt
+        printf 'requests==2.32.3\n' > /tmp/order-sync/requirements.txt
         printf 'requests==2.19.1\n' > /tmp/example/requirements.txt
+        cat > /tmp/gsm/demo-store/config.json <<'JSON'
+        {
+          "workspace": "demo-store",
+          "local": [
+            {"name": "catalog-import", "path": "/tmp/catalog-import"},
+            {"name": "checkout-api", "path": "/tmp/checkout-api"},
+            {"name": "order-sync", "path": "/tmp/order-sync"}
+          ],
+          "feeds": false,
+          "schedule": {"timezone": "UTC", "everyHours": 24, "weeklyDay": "Mon", "weeklyHour": 8}
+        }
+        JSON
         cat > /tmp/gsm/demo/config.json <<'JSON'
         {
           "workspace": "demo",
@@ -24,10 +41,12 @@ services:
           "schedule": {"timezone": "UTC", "everyHours": 24, "weeklyDay": "Mon", "weeklyHour": 8}
         }
         JSON
-        echo "Scanning the example manifest. Trivy downloads its database on first use."
+        echo "Scanning four sample projects in two workspaces. Trivy downloads its database on first use."
+        bun src/cli.ts scan demo-store
         bun src/cli.ts scan demo
         GSM_PASSWORD=$$(bun -e 'console.log(crypto.randomUUID())')
         export GSM_PASSWORD
         echo "Open http://127.0.0.1:8788 and sign in as gsm"
         echo "Demo password: $$GSM_PASSWORD"
-        exec bun src/cli.ts serve demo --port 8788
+        echo "Switch from demo-store to demo to try grouping prompts."
+        exec bun src/cli.ts serve demo-store demo --port 8788

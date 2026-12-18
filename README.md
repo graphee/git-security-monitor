@@ -13,9 +13,11 @@
 
 <p align="center">
   <a href="#quick-start">Try the demo</a> ·
+  <a href="#how-gsm-fits-with-other-tools">Compare tools</a> ·
   <a href="#scan-your-own-project">Scan a project</a> ·
   <a href="docs/workspaces.md">Configure monitoring</a> ·
-  <a href="#cli-reference">CLI reference</a>
+  <a href="#cli-reference">CLI reference</a> ·
+  <a href="https://github.com/graphee/git-security-monitor/releases/latest">Latest release</a>
 </p>
 
 GSM is a self-hosted security monitor for developers who maintain several projects. Scan a local checkout or selected GitHub repositories with [Trivy](https://github.com/aquasecurity/trivy), then review the affected packages, files, advisory links and patched versions in one place.
@@ -24,11 +26,18 @@ Run a one-off check in the terminal or leave a worker running. Each **workspace*
 
 ![Workspace selector set to demo-store, with five findings across three projects and a critical PyYAML advisory selected](docs/dashboard.png)
 
-Use the **Workspace** menu in the top right to [switch between workspaces on one port](docs/workspaces.md#switch-workspaces-on-one-port). The screenshots show two sample workspaces, `demo-store` and `demo`. The quick start runs `demo` alone, so it shows the workspace name without a menu.
-
 ## Quick start
 
-You need Git and Docker with Compose v2. This demo runs locally with a sample Python manifest. It requires no GitHub account, API keys or existing project.
+Try two workspaces and four sample projects with Docker Compose v2. You’ll need internet access for the container build and Trivy’s vulnerability database. No GitHub account, API keys or local projects are required.
+
+[Download the v0.1.0 Docker demo](https://github.com/graphee/git-security-monitor/releases/download/v0.1.0/gsm-demo-0.1.0.zip), extract it and run the following command inside the extracted folder.
+
+```sh
+docker compose -f compose.demo.yaml up --build
+```
+
+<details>
+<summary>Prefer to clone the full repository?</summary>
 
 ```sh
 git clone https://github.com/graphee/git-security-monitor.git
@@ -36,28 +45,44 @@ cd git-security-monitor
 docker compose -f compose.demo.yaml up --build
 ```
 
-1. Wait for Trivy to download its vulnerability database and scan the sample. The terminal prints the findings and a **Demo password**.
-2. Open **[127.0.0.1:8788](http://127.0.0.1:8788)**. Sign in as `gsm` with the printed password.
-3. Select **example** in the project filter. Open a finding to see which version of `requests` triggered it and follow the advisory link.
+</details>
 
-The [demo](compose.demo.yaml) writes `requests==2.19.1` to a temporary file inside the container. It never installs that package, mounts your repositories or sends alerts. Findings can change as Trivy updates its database.
+1. Wait for both scans to finish. Open [127.0.0.1:8788](http://127.0.0.1:8788) and sign in as `gsm` with the **Demo password** printed in the terminal.
+2. In **demo-store**, open a finding to inspect the affected file, package and patched version.
+3. Use **Workspace** in the top right to switch to **demo**. The project list now contains only **example**.
 
-To stop, press **Ctrl+C** and run `docker compose -f compose.demo.yaml down`. The demo workspace disappears when the container stops.
+The [demo](compose.demo.yaml) scans temporary Python manifests inside the container. It never installs the sample packages, mounts your repositories or sends alerts. Findings can change as Trivy updates its database.
+
+To stop, press **Ctrl+C** and run `docker compose -f compose.demo.yaml down`. Both demo workspaces disappear when the container stops.
 
 ## Turn several findings into one fix request
 
-One dependency can trigger several advisories. In the demo, select **example**, filter by **Medium**, then click **Group prompts**. The number on the button tells you how many findings will be included.
+In **demo**, select the **example** project and filter by **Medium**. Click **Group prompts** to combine the matching advisories for `requests`. If fewer than two findings match, choose **All severities**.
 
-![Workspace selector set to demo, with four medium-severity findings grouped into one agent prompt for the example project](docs/grouped-prompt.png)
+![GSM discovers three active repositories, switches from demo-store to demo, filters by project and severity, and copies a grouped prompt](docs/walkthrough.gif)
+
+The first step shows the [organization setup command](#add-a-github-organization) with simulated GitHub responses. The Docker demo starts with both workspaces ready. [View the grouped prompt as a still image](docs/grouped-prompt.png).
 
 Review the preview and click **Copy grouped prompt**. Paste it into your coding agent to ask for a compatible upgrade, tests and a rescan. The prompt includes the evidence for each selected advisory and stays within one project. GSM never calls an AI service or changes your code.
 
-Prefer the terminal? While the demo is running, try these commands in a second terminal from the repository root. Substitute an ID from your scan if the example has changed.
+Prefer the terminal? While the demo is running, try these commands in a second terminal from the folder containing `compose.demo.yaml`. Substitute an ID from your scan if the example has changed.
 
 ```sh
 docker compose -f compose.demo.yaml exec demo bun src/cli.ts report demo
 docker compose -f compose.demo.yaml exec demo bun src/cli.ts prompt demo example CVE-2018-18074
 ```
+
+## How GSM fits with other tools
+
+Use GSM to see which fixes need attention today across repositories and what changed for each team this week. Keep using your existing tools to propose and apply upgrades.
+
+| Tool | What it handles | How it works with GSM |
+| --- | --- | --- |
+| [Dependabot](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-alerts) | Flags vulnerable dependencies on GitHub. [Security updates](https://docs.github.com/en/code-security/concepts/supply-chain-security/dependabot-security-updates) can open pull requests for available fixes. | GSM can read open alerts alongside Trivy findings when enabled and authorized. Anonymous discovery skips this check. |
+| [Renovate](https://docs.renovatebot.com/) | Opens pull requests to update dependencies and lockfiles. | Check existing update PRs before requesting a fix. GSM has no direct Renovate integration and does not open or merge PRs. |
+| [Trivy](https://trivy.dev/docs/latest/target/filesystem/) | Scans filesystems and [container images](https://trivy.dev/docs/latest/target/container_image/), among other targets. | GSM runs Trivy on selected dependency files and adds scheduling, history, weekly email and critical Slack alerts. Keep separate image and secret scans. |
+
+For example, one `requests` upgrade may resolve several findings. Review any existing PR, group the remaining work for that project, then test and rescan after merging. Check [scan coverage](#what-a-scan-covers) before treating a clean report as evidence of a fix.
 
 ## Scan your own project
 
