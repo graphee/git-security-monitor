@@ -45,8 +45,51 @@ nav img {
 nav span {
   color: #bdd0d3;
 }
-nav b {
+nav b,
+#switcher {
   margin-left: auto;
+  min-width: 0;
+}
+#switcher:not([hidden]) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  position: relative;
+}
+#switcher span {
+  font-size: 13px;
+}
+#switcher::after {
+  content: "";
+  position: absolute;
+  right: 16px;
+  width: 7px;
+  height: 7px;
+  border: solid #b6e6db;
+  border-width: 0 2px 2px 0;
+  transform: translateY(-2px) rotate(45deg);
+  pointer-events: none;
+}
+#workspace {
+  appearance: none;
+  color-scheme: dark;
+  color: white;
+  background: #1c4247;
+  border-color: #63898c;
+  padding: 8px 40px 8px 14px;
+  font-weight: 600;
+  min-height: 42px;
+  max-width: 32ch;
+  text-overflow: ellipsis;
+}
+#workspace:hover {
+  background: #265258;
+  border-color: #98c7c3;
+}
+#workspace:focus-visible {
+  outline-color: #86e5ce;
+}
+nav b {
   font-weight: 550;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -288,7 +331,7 @@ section button:focus-visible {
   input {
     width: 100%;
   }
-  select {
+  .filters select {
     max-width: 45%;
     flex: 1;
   }

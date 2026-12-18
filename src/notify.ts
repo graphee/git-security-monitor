@@ -1,7 +1,7 @@
 import nodemailer from "nodemailer";
 import { type Config, type Report, required, urgent } from "./policy";
 import { issues, label, digest, findingKeys } from "./report";
-import { type Store } from "./store";
+import { type Store, WorkspaceBusyError } from "./store";
 import { collect } from "./collect";
 
 export function weeklySlot(c: Config, date: Date) {
@@ -164,4 +164,19 @@ export function tick(db: Store, now = new Date(), io = services) {
     await notify(db, r, now, io);
     return r;
   });
+}
+
+// Schedulers can safely defer an overlapping run. Explicit scans still fail fast.
+export async function tickIfIdle(db: Store, now = new Date(), io = services) {
+  try {
+    return await tick(db, now, io);
+  } catch (error) {
+    if (!(error instanceof WorkspaceBusyError)) throw error;
+    console.error(
+      now.toISOString(),
+      db.config.workspace,
+      "tick skipped, workspace lock held. Will retry at the next scheduled check.",
+    );
+    return undefined;
+  }
 }

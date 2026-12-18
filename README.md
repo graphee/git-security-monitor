@@ -72,6 +72,8 @@ bun src/cli.ts serve personal
 
 Open [127.0.0.1:8787](http://127.0.0.1:8787). The native dashboard listens on loopback and has no password by default. Keep it private and read [SECURITY.md](SECURITY.md) before allowing remote access.
 
+To [switch workspaces on one port](docs/workspaces.md#switch-workspaces-on-one-port), start the dashboard with the names of the workspaces you want to review, for example `bun src/cli.ts serve personal team`. Anyone with dashboard access can view every workspace you list.
+
 ## Monitor a team or client
 
 | Goal | How GSM handles it |
@@ -97,7 +99,7 @@ Run `bun link` from the checkout to expose `gsm` on your Bun binary path, or sub
 | `gsm prompt NAME PROJECT ADVISORY` | Print a fix request for one advisory. |
 | `gsm tick NAME` | Run due scans and notifications once, useful with an external scheduler. |
 | `gsm worker NAME` | Run a tick at startup and check every minute. |
-| `gsm serve NAME [--port 8787]` | Serve the read-only dashboard after the database exists. |
+| `gsm serve NAME [NAME ...] [--port 8787]` | Serve one or more existing workspaces in the read-only dashboard. |
 
 `scan` and `tick` exit with **2** for coverage gaps and **1** for command or delivery failures. Check warnings even when there are no findings.
 

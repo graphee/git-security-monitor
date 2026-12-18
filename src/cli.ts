@@ -6,7 +6,7 @@ import { init, load, slug, directory } from "./policy";
 import { collect } from "./collect";
 import { Store } from "./store";
 import { issues, label, gaps, prompt, digest } from "./report";
-import { tick } from "./notify";
+import { tickIfIdle } from "./notify";
 import { serve } from "./web";
 
 const usage = `GSM · Git Security Monitor
@@ -19,9 +19,9 @@ const usage = `GSM · Git Security Monitor
   gsm report NAME                     Preview a weekly email
   gsm tick NAME                       Run due jobs and deliver notifications
   gsm worker NAME                     Check schedules once a minute
-  gsm serve NAME [--port 8787]        Open a read-only dashboard server
+  gsm serve NAME [NAME ...] [--port 8787]  Serve a read-only dashboard
 
-GSM_HOME defaults to ~/.gsm. Each command selects one workspace.`;
+GSM_HOME defaults to ~/.gsm. Only serve accepts multiple workspaces.`;
 async function main() {
   process.umask(0o077);
   const { positionals: args, values } = parseArgs({
@@ -53,7 +53,7 @@ async function main() {
     ].includes(command) ||
     (command === "prompt"
       ? args.length !== 4
-      : args.length > (command === "init" ? 3 : 2)) ||
+      : command !== "serve" && args.length > (command === "init" ? 3 : 2)) ||
     (values.json && !["scan", "findings"].includes(command)) ||
     (values.port && command !== "serve")
   )
@@ -64,23 +64,28 @@ async function main() {
     console.log("Created " + init(name, path, basename(path)));
     return;
   }
+  if (command === "serve") {
+    const names = new Set(args.slice(1));
+    const stores = Array.from(
+      names,
+      (workspace) => new Store(load(workspace), undefined, true),
+    );
+    serve(stores, Number(values.port ?? 8787));
+    return;
+  }
   const config = load(name);
   if (command === "check") {
     console.log("Valid configuration · " + directory(name));
     return;
   }
-  const db = new Store(config, undefined, command === "serve");
-  if (command === "serve") {
-    serve(db, Number(values.port ?? 8787));
-    return;
-  }
+  const db = new Store(config);
   if (command === "worker") {
     console.log("GSM worker · " + name);
     while (true) {
       try {
         const before = db.latest()?.time;
-        const report = await tick(db);
-        if (report.time !== before)
+        const report = await tickIfIdle(db);
+        if (report && report.time !== before)
           console.log(
             report.time,
             name,
@@ -103,7 +108,10 @@ async function main() {
         db.save(r);
         return r;
       });
-    if (command === "tick") report = await tick(db);
+    if (command === "tick") {
+      report = await tickIfIdle(db);
+      if (!report) return;
+    }
     if (!report) throw Error("No matching scan. Run gsm scan " + name);
     if (command === "prompt") {
       console.log(prompt(report, project, id));

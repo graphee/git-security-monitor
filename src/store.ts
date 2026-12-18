@@ -1,21 +1,26 @@
-import { Database } from "bun:sqlite";
+import { Database, SQLiteError } from "bun:sqlite";
 import { join } from "node:path";
-import { randomUUID } from "node:crypto";
 import { directory, type Config, type Report } from "./policy";
 import { targets } from "./collect";
+
+export class WorkspaceBusyError extends Error {
+  constructor() {
+    super("Workspace busy. Another job holds the workspace lock.");
+  }
+}
 
 export class Store {
   db: Database;
   constructor(
     public config: Config,
     dir = directory(config.workspace),
-    readonly = false,
+    private readonly readOnly = false,
   ) {
     this.db = new Database(
       join(dir, "gsm.sqlite"),
-      readonly ? { readonly: true } : { create: true },
+      readOnly ? { readonly: true } : { create: true },
     );
-    if (!readonly)
+    if (!readOnly)
       this.db.exec(
         "PRAGMA busy_timeout=5000; CREATE TABLE IF NOT EXISTS state(key TEXT PRIMARY KEY, value TEXT NOT NULL); CREATE TABLE IF NOT EXISTS scans(id INTEGER PRIMARY KEY, scope TEXT NOT NULL, report TEXT NOT NULL)",
       );
@@ -23,7 +28,7 @@ export class Store {
       config.workspace,
       config.github?.ownerId ?? null,
     ]);
-    if (!readonly)
+    if (!readOnly)
       this.db.run("INSERT OR IGNORE INTO state VALUES ('identity',?)", [
         identity,
       ]);
@@ -69,26 +74,30 @@ export class Store {
     })();
   }
   async exclusive<T>(job: () => Promise<T>) {
-    const id = randomUUID();
-    const sql =
-      "INSERT INTO state VALUES ('lease',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value WHERE CAST(value AS INTEGER) < ?";
-    const stamp = () => Date.now() + 600000 + ":" + id;
-    let token = stamp();
-    if (!this.db.run(sql, [token, Date.now()]).changes)
-      throw Error("Workspace busy");
-    const timer = setInterval(() => {
-      const next = stamp();
-      this.db.run("UPDATE state SET value=? WHERE key='lease' AND value=?", [
-        next,
-        token,
-      ]);
-      token = next;
-    }, 60000);
+    if (this.readOnly) throw Error("Read-only workspace");
+    // Reserve a separate SQLite file so the lock survives awaits without holding
+    // a transaction on scan data. The OS releases it even on abrupt process exit.
+    const lock = new Database(this.db.filename + ".lock", { create: true });
     try {
+      try {
+        lock.exec("BEGIN IMMEDIATE");
+      } catch (error) {
+        if (error instanceof SQLiteError && error.code === "SQLITE_BUSY")
+          throw new WorkspaceBusyError();
+        throw error;
+      }
+      // Respect any unexpired lease left by a pre-upgrade worker.
+      if (this.get("lease") !== undefined) {
+        this.db.run(
+          "DELETE FROM state WHERE key='lease' AND CAST(value AS INTEGER) <= ?",
+          [Date.now()],
+        );
+        if (this.get("lease") !== undefined) throw new WorkspaceBusyError();
+      }
       return await job();
     } finally {
-      clearInterval(timer);
-      this.db.run("DELETE FROM state WHERE key='lease' AND value=?", [token]);
+      // Closing rolls back the empty transaction. Keep the file at a stable path.
+      lock.close();
     }
   }
 }

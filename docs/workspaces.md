@@ -11,6 +11,20 @@ Use one workspace per client or organization. Names use lowercase letters, digit
 
 Set `GSM_HOME` to change the native storage root. Docker uses `/data` inside the container. Each database retains the latest 30 snapshots and is bound to the workspace name and numeric GitHub owner ID. A local-only workspace has no owner. **Create a new workspace to change that identity.**
 
+## Switch workspaces on one port
+
+For a private dashboard, pass the names of the workspaces you manage. Each must already have a scan database under the same `GSM_HOME`.
+
+```sh
+bun src/cli.ts serve personal team --port 8787
+```
+
+Open [the dashboard](http://127.0.0.1:8787). The first name is the default. Choose **Workspace** in the header to change the view, or bookmark a URL such as [the team workspace](http://127.0.0.1:8787/w/team/). Switching clears the current filters and prompt. Other tabs keep their own selection.
+
+GSM opens only the named databases, each read-only. Findings, coverage gaps and prompts come from one workspace per request. Keep running a separate worker or scheduled job for each workspace.
+
+**Everyone with access to this dashboard can view every listed workspace.** For client access, serve a single name in a separate deployment with its own credentials. The standard Compose setup mounts just one workspace.
+
 ## Local projects with Docker
 
 The standard [Compose file](../compose.yaml) runs a worker and a read-only dashboard. It is separate from the disposable quick start. These instructions assume a fresh checkout and a POSIX shell.
@@ -77,7 +91,9 @@ Keys ending in `Env` specify the **name** of an environment variable. Supply its
 
 Use this object as `schedule`. The worker runs immediately when there is no matching snapshot. It measures `everyHours` (1–168) from the latest scan. A manual scan updates the snapshot and resets the interval. The next tick considers that snapshot for delivery.
 
-Run one worker per workspace. A SQLite lease guards against overlapping jobs. If using an external scheduler, invoke `gsm tick NAME` instead. For native installations, restart the worker and dashboard after changing the configuration.
+Run one worker per workspace, or invoke `gsm tick NAME` from an external scheduler. Stop older workers before upgrading. For native installations, restart the worker and dashboard after changing the configuration.
+
+GSM reserves `gsm.sqlite.lock` beside each workspace database while a job runs. An overlapping scheduled check logs a skip and exits successfully. The next check evaluates what is due. A manual scan reports `Workspace busy` if a job already holds the lock. The operating system releases the lock when the process exits, even after a crash. Leave the lock file in place. Its presence alone does not mean a job is running.
 
 With `feeds` enabled, GSM checks exact Node.js pins against the Node Security WG index, literal stable NuGet declarations against NuGet’s vulnerability feed and CVE IDs against CISA KEV. Setting `feeds` to `false` disables those three checks. Trivy still needs its database and GitHub targets still use GitHub.
 

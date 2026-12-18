@@ -13,7 +13,15 @@
       <nav>
         <img src="/gsm-logo.svg" alt="GSM" width="123" height="32" />
         <span>Git Security Monitor</span>
-        <b id="workspace"></b>
+        <b id="workspace-name"></b>
+        <label id="switcher" hidden>
+          <span>Workspace</span>
+          <select
+            id="workspace"
+            aria-label="Workspace"
+            autocomplete="off"
+          ></select>
+        </label>
       </nav>
     </header>
     <main>
@@ -28,12 +36,13 @@
       <div class="filters">
         <input
           type="search"
+          autocomplete="off"
           aria-label="Search findings"
           placeholder="Search advisory or package"
           id="search"
-        /><select id="projects" aria-label="Project">
+        /><select autocomplete="off" id="projects" aria-label="Project">
           <option value="">All projects</option></select
-        ><select id="severity" aria-label="Severity">
+        ><select autocomplete="off" id="severity" aria-label="Severity">
           <option value="">All severities</option>
           <option>Critical</option>
           <option>High</option>
@@ -59,7 +68,11 @@
           <h3 id="dependencies">Affected dependencies</h3>
           <div id="packages"></div>
           <h3>Agent prompt</h3>
-          <textarea readonly aria-label="Agent prompt"></textarea
+          <textarea
+            autocomplete="off"
+            readonly
+            aria-label="Agent prompt"
+          ></textarea
           ><button id="copy">Copy prompt</button
           ><span id="status" role="status"></span>
         </aside>

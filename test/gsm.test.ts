@@ -9,6 +9,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
+import { dashboard } from "../src/web";
 import { collect, local, targets } from "../src/collect";
 import {
   type Report,
@@ -19,7 +20,14 @@ import {
   load,
 } from "../src/policy";
 import { verifyRepo } from "../src/github";
-import { weeklySlot, tick, services, slack, email } from "../src/notify";
+import {
+  weeklySlot,
+  tick,
+  tickIfIdle,
+  services,
+  slack,
+  email,
+} from "../src/notify";
 import { prompt, groupedPrompt, digest, issues } from "../src/report";
 import { nodeFindings, nodePins } from "../src/scan";
 import { within } from "../src/nuget";
@@ -236,12 +244,78 @@ test("clean resolution rearms urgent alerts and low findings stay quiet", async 
   await tick(db, monday, io);
   expect(alerts).toBe(2);
 });
-test("lease prevents duplicate work", async () => {
+test("overlapping ticks skip only the locked workspace and manual scans fail fast", async () => {
+  init("beta", home);
   const other = new Store(c);
-  await db.exclusive(async () => {
-    await expect(other.exclusive(async () => {})).rejects.toThrow("busy");
+  const beta = new Store(load("beta"));
+  const view = new Store(c, directory("alpha"), true);
+  try {
+    await db.exclusive(async () => {
+      db.save(r);
+      expect(view.latest()).toEqual(r);
+      await expect(view.exclusive(async () => {})).rejects.toThrow("Read-only");
+      await expect(other.exclusive(async () => {})).rejects.toThrow("busy");
+      expect(await beta.exclusive(async () => "ran")).toBe("ran");
+      const child = Bun.spawnSync(
+        [
+          process.execPath,
+          join(import.meta.dir, "../src/cli.ts"),
+          "tick",
+          "alpha",
+        ],
+        { env: { ...process.env, GSM_HOME: home } },
+      );
+      expect(child.exitCode).toBe(0);
+      expect(child.stderr.toString()).toContain("tick skipped");
+      expect(
+        await tickIfIdle(other, monday, {
+          ...services,
+          collect: async () => {
+            throw Error("duplicate scan");
+          },
+        }),
+      ).toBeUndefined();
+    });
+    expect(await other.exclusive(async () => "ran")).toBe("ran");
+  } finally {
+    other.db.close();
+    beta.db.close();
+    view.db.close();
+  }
+});
+
+test("abrupt exit releases the workspace immediately without a lease timeout", async () => {
+  const script = `
+    import { Store } from "./src/store";
+    import { load } from "./src/policy";
+    const store = new Store(load("alpha"));
+    await store.exclusive(async () => process.exit(42));
+  `;
+  const child = Bun.spawnSync([process.execPath, "-e", script], {
+    cwd: join(import.meta.dir, ".."),
+    env: { ...process.env, GSM_HOME: home },
   });
-  other.db.close();
+  expect(child.exitCode).toBe(42);
+  expect(await db.exclusive(async () => "recovered")).toBe("recovered");
+  expect(db.get("lease")).toBeUndefined();
+});
+
+test("migration respects active legacy leases and removes expired ones", async () => {
+  const token = Date.now() + 600000 + ":legacy";
+  db.put("lease", token);
+  await expect(db.exclusive(async () => {})).rejects.toThrow("busy");
+  expect(db.get("lease")).toBe(token);
+  db.put("lease", "1:expired");
+  await expect(
+    tickIfIdle(db, monday, {
+      ...services,
+      collect: async () => {
+        throw Error("collection failed");
+      },
+    }),
+  ).rejects.toThrow("collection failed");
+  expect(db.get("lease")).toBeUndefined();
+  expect(await db.exclusive(async () => "retry")).toBe("retry");
 });
 test("Slack requires trusted host and sends plain text", async () => {
   process.env.GSM_TEST_HOOK = "https://invalid.example/services/xyz";
@@ -381,4 +455,102 @@ test("group prompts include only the selected project and advisories, once each"
   expect(() => groupedPrompt(r, "project", ["CVE-2", "CVE-4"])).toThrow();
   expect(() => groupedPrompt(r, "project", [])).toThrow();
   expect(() => groupedPrompt(r, "", [f.id])).toThrow();
+});
+
+test("dashboard scopes simultaneous reviews and prompts with identical project, advisory and scan keys", async () => {
+  init("beta", home);
+  init("unlisted", home);
+  const first = r.projects[0].findings[0];
+  const second = { ...first, id: "CVE-2026-5678" };
+  r.projects[0].findings.push(second);
+  db.save(r);
+  const beta = new Store(load("beta"));
+  const other = structuredClone(r);
+  other.workspace = "beta";
+  other.gaps = ["beta-only gap"];
+  for (const f of other.projects[0].findings) f.package = "private-beta@1";
+  beta.save(other);
+  beta.db.close();
+
+  const stores = ["alpha", "beta"].map(
+    (name) => new Store(load(name), undefined, true),
+  );
+  try {
+    const handle = dashboard(stores);
+    const get = (path: string) =>
+      handle(new Request("http://localhost" + path));
+    const single =
+      "/prompt?" +
+      new URLSearchParams({ repo: first.repo, id: first.id, time: r.time });
+    const group = (prefix: string, ids = [first.id, second.id]) =>
+      handle(
+        new Request("http://localhost" + prefix + "/prompt/group", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ repo: first.repo, ids, time: r.time }),
+        }),
+      );
+    expect((await get("/")).headers.get("location")).toBe("/w/alpha/");
+    for (const prefix of ["", "/w/unlisted", "/w/%2e%2e", "/w/unknown"]) {
+      expect((await get(prefix + "/api")).status).toBe(404);
+      expect((await get(prefix + single)).status).toBe(404);
+      expect((await group(prefix)).status).toBe(404);
+    }
+    await Promise.all(
+      ["alpha", "beta"].map(async (name) => {
+        const prefix = "/w/" + name;
+        const api = await get(prefix + "/api");
+        expect(api.headers.get("cache-control")).toBe("no-store");
+        const data = await api.json();
+        expect(data.workspace).toBe(name);
+        expect(data.workspaces).toEqual(["alpha", "beta"]);
+        expect(data.gaps).toEqual(name === "alpha" ? [] : other.gaps);
+        for (const text of [
+          JSON.stringify(data.rows),
+          await (await get(prefix + single)).text(),
+          await (await group(prefix)).text(),
+        ]) {
+          expect(text).toContain(
+            name === "alpha" ? first.package : "private-beta@1",
+          );
+          expect(text).not.toContain(
+            name === "alpha" ? "private-beta@1" : first.package,
+          );
+        }
+      }),
+    );
+    expect((await group("/w/beta", [first.id, "missing"])).status).toBe(409);
+    expect((await get("/w/alpha/prompt?time=stale")).status).toBe(409);
+  } finally {
+    for (const store of stores) store.db.close();
+  }
+});
+
+test("single dashboard preserves legacy routes and authentication protects workspace discovery", async () => {
+  db.save(r);
+  const single = dashboard([db]);
+  const request = (path: string) => new Request("http://localhost" + path);
+  expect((await single(request("/"))).status).toBe(200);
+  expect((await (await single(request("/api"))).json()).workspaces).toEqual([
+    "alpha",
+  ]);
+  expect((await single(request("/w/beta/api"))).status).toBe(404);
+  expect(
+    (await single(new Request("http://external.test/w/alpha/api"))).status,
+  ).toBe(403);
+  const protectedDashboard = dashboard([db], "example-password");
+  for (const path of [
+    "/",
+    "/w/alpha/api",
+    "/w/unknown/api",
+    "/w/alpha/prompt",
+  ]) {
+    expect((await protectedDashboard(request(path))).status).toBe(401);
+  }
+  const authorized = request("/w/alpha/api");
+  authorized.headers.set(
+    "authorization",
+    "Basic " + btoa("gsm:example-password"),
+  );
+  expect((await protectedDashboard(authorized)).status).toBe(200);
 });

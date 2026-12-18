@@ -8,8 +8,27 @@ function tag(name, value, cls = "") {
 let selected,
   seq = 0;
 async function start() {
-  const data = await (await fetch("/api")).json();
-  $("#workspace").textContent = data.workspace;
+  const response = await fetch("./api");
+  if (!response.ok) throw Error();
+  const data = await response.json();
+  const path = (name) => "/w/" + encodeURIComponent(name) + "/";
+  const base = path(data.workspace);
+  document.title = data.workspace + " · Findings · GSM";
+  if (data.workspaces.length > 1) {
+    const selector = $("#workspace");
+    for (const name of data.workspaces) selector.add(new Option(name, name));
+    selector.value = data.workspace;
+    selector.onchange = () => {
+      const next = selector.value;
+      // Keep the label accurate until navigation completes and on browser Back.
+      selector.value = data.workspace;
+      if (next !== data.workspace) location.assign(path(next));
+    };
+    $("#workspace-name").hidden = true;
+    $("#switcher").hidden = false;
+  } else {
+    $("#workspace-name").textContent = data.workspace;
+  }
   $("#time").textContent = data.time
     ? "Scanned " + new Date(data.time).toLocaleString()
     : "No scans yet";
@@ -54,7 +73,8 @@ async function start() {
       packages.append(block);
     }
     loadPrompt(
-      "/prompt?" +
+      base +
+        "prompt?" +
         new URLSearchParams({ repo: f.repo, id: f.id, time: data.time }),
     );
   }
@@ -69,7 +89,7 @@ async function start() {
     $("#dependencies").hidden = true;
     $("#packages").hidden = true;
     copy.textContent = "Copy grouped prompt";
-    loadPrompt("/prompt/group", {
+    loadPrompt(base + "prompt/group", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -180,7 +200,7 @@ async function start() {
     }
     if (groups.length) show(groups[0], list.firstChild);
   }
-  for (const el of document.querySelectorAll("input,select"))
+  for (const el of document.querySelectorAll(".filters input, .filters select"))
     el.oninput = render;
   render();
 }
