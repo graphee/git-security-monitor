@@ -16,16 +16,18 @@ import {
   type Config,
 } from "./policy";
 
-export function organization(url: string) {
+export function ownerLogin(url: string, personal = false) {
   const match =
-    /^https:\/\/github\.com\/(?:orgs\/)?([a-z0-9][a-z0-9-]{0,38})\/?$/i.exec(
+    /^https:\/\/github\.com\/(orgs\/)?([a-z0-9][a-z0-9-]{0,38})\/?$/i.exec(
       url,
     );
+  if (personal && (!match || match[1]))
+    throw Error("Expected your GitHub profile URL like https://github.com/example");
   if (!match)
     throw Error(
       "Expected an organization URL like https://github.com/example-org",
     );
-  return match[1];
+  return match[2];
 }
 
 export async function discover(
@@ -36,32 +38,43 @@ export async function discover(
     expectedId,
     now = Date.now(),
     includeForks = false,
+    personal = false,
   }: {
     expectedId?: number;
     now?: number;
     includeForks?: boolean;
+    personal?: boolean;
   } = {},
 ) {
-  const org = await api("/orgs/" + login);
+  const account = await api(personal ? "/user" : "/orgs/" + login);
   if (
-    org?.type !== "Organization" ||
-    typeof org.login !== "string" ||
-    org.login.toLowerCase() !== login.toLowerCase() ||
-    !Number.isSafeInteger(org.id) ||
-    org.id <= 0 ||
-    (expectedId !== undefined && org.id !== expectedId)
+    account?.type !== (personal ? "User" : "Organization") ||
+    typeof account.login !== "string" ||
+    account.login.toLowerCase() !== login.toLowerCase() ||
+    !Number.isSafeInteger(account.id) ||
+    account.id <= 0 ||
+    (expectedId !== undefined && account.id !== expectedId)
   ) {
-    throw Error("GitHub organization identity mismatch");
+    throw Error(
+      personal
+        ? "GitHub personal account identity mismatch"
+        : "GitHub organization identity mismatch",
+    );
   }
-  const repos = await pages(api, "/orgs/" + org.login + "/repos?type=all");
+  const repos = await pages(
+    api,
+    personal
+      ? "/user/repos?affiliation=owner"
+      : "/orgs/" + account.login + "/repos?type=all",
+  );
   const cutoff = now - days * 86400000;
   const repositories: string[] = [];
   const seen = new Set<string>();
   for (const repo of repos) {
     if (
-      repo?.owner?.id !== org.id ||
+      repo?.owner?.id !== account.id ||
       typeof repo.owner.login !== "string" ||
-      repo.owner.login.toLowerCase() !== org.login.toLowerCase() ||
+      repo.owner.login.toLowerCase() !== account.login.toLowerCase() ||
       typeof repo.archived !== "boolean" ||
       typeof repo.fork !== "boolean" ||
       !project.safeParse(repo.name).success ||
@@ -93,14 +106,15 @@ export async function discover(
           : ""),
     );
   return {
-    owner: org.login as string,
-    ownerId: org.id as number,
+    owner: account.login as string,
+    ownerId: account.id as number,
     repositories: repositories.sort(),
     visible: repos.length,
   };
 }
 
 export type AddOptions = {
+  personal?: boolean;
   name?: string;
   days?: string;
   "include-forks"?: boolean;
@@ -111,7 +125,7 @@ export type AddOptions = {
 };
 
 export async function planWorkspace(url: string, options: AddOptions) {
-  const login = organization(url);
+  const login = ownerLogin(url, options.personal);
   const workspace = slug.parse(options.name ?? login.toLowerCase());
   const days = activeDays.parse(Number(options.days ?? 90));
   if (!options["dry-run"] && existsSync(directory(workspace)))
@@ -123,11 +137,14 @@ export async function planWorkspace(url: string, options: AddOptions) {
       ? undefined
       : env.parse(options["token-env"]);
   const token = key ? required(key) : options.public ? undefined : cliToken();
+  if (options.personal && !token)
+    throw Error("Personal discovery requires gh auth login or --token-env");
   const auth = key ? { tokenEnv: key } : token ? { gh: true } : undefined;
   const api = githubApi(token);
   const includeForks = options["include-forks"];
   const { visible, ...inventory } = await discover(api, login, days, {
     includeForks,
+    personal: options.personal,
   });
   const config = settings.parse({
     workspace,
@@ -135,6 +152,7 @@ export async function planWorkspace(url: string, options: AddOptions) {
     github: {
       ...inventory,
       activeDays: days,
+      ...(options.personal ? { personal: true } : {}),
       ...(includeForks ? { includeForks } : {}),
       ...(auth ? { auth } : {}),
       dependabot: !!auth,
@@ -173,7 +191,11 @@ export async function refreshRepositories(current: Config, api: Api) {
     api,
     github.owner,
     github.activeDays,
-    { expectedId: github.ownerId, includeForks: github.includeForks },
+    {
+      expectedId: github.ownerId,
+      includeForks: github.includeForks,
+      personal: github.personal,
+    },
   );
   const next = settings.parse({
     ...current,

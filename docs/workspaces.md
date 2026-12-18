@@ -70,7 +70,8 @@ Run `bun src/cli.ts` in place of `gsm` from an unlinked checkout.
 
 | Option | Behavior |
 | --- | --- |
-| `--name NAME` | Defaults to the lowercase organization login. Existing workspace directories are protected. |
+| `--name NAME` | Defaults to the lowercase owner login. Existing workspace directories are protected. |
+| `--personal` | Use your own GitHub profile URL. Requires `gh` or `--token-env`. Each scan verifies the signed-in login and ID and lists only repositories owned by that account. |
 | `--days N` | Include repositories pushed to in the last 1–3650 days. Defaults to 90 days. |
 | `--include-forks` | Include active forks in this workspace during setup and future scans. Archived repositories remain excluded. |
 | `--dry-run` | Show the selection without creating a workspace or scanning files. |
@@ -78,9 +79,9 @@ Run `bun src/cli.ts` in place of `gsm` from an unlinked checkout.
 | `--public` | Use anonymous public access and disable Dependabot checks. |
 | `--token-env VAR` | Read a token from the named environment variable during setup and future scans. Pass only the variable name. |
 
-By default, GSM uses the active `gh` login for github.com. If no login is available at setup it uses public access. The configuration records the authentication method and never stores the token. An authenticated workspace requires the same method for subsequent scans. For unattended deployments use a dedicated read-only token via `--token-env`. The Docker image does not include `gh`.
+By default, GSM uses the active `gh` login for github.com. For organizations only, setup falls back to public access when no login is available. The configuration records the authentication method and never stores the token. An authenticated workspace requires the same method for subsequent scans. For unattended deployments use a dedicated read-only token via `--token-env`. The Docker image does not include `gh`.
 
-GSM verifies the organization login and numeric ID, checks all visible pages and skips archived repositories. Discovery skips forks unless `github.includeForks` is true in that workspace. Only the organization’s copy of a fork is scanned. A push to any branch can make a repository active. GSM scans the default branch. Visibility depends on the credentials used for each scan.
+GSM verifies the owner login and numeric ID, checks all visible pages and skips archived repositories. Discovery skips forks unless `github.includeForks` is true in that workspace. Only the specified owner’s copy of a fork is scanned. A push to any branch can make a repository active. GSM scans the default branch. Visibility depends on the credentials used for each scan.
 
 **Automatic discovery includes newly active repositories.** While `github.activeDays` is set, GSM maintains `github.repositories` at each manual or scheduled scan. A failed discovery, owner mismatch or empty selection stops the scan and preserves the previous list. To keep a fixed selection, remove `github.activeDays`, edit `github.repositories`, and restart any running worker and dashboard.
 

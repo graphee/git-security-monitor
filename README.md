@@ -120,6 +120,16 @@ bun src/cli.ts serve example-org
 
 Each scan refreshes the list. For recurring scans, run `bun src/cli.ts worker example-org` in another terminal. [Discovery options](docs/workspaces.md#automatic-discovery) cover custom names, activity windows, and authentication.
 
+### Monitor your personal GitHub account
+
+Sign in with `gh` and replace `your-login` with your own GitHub login. Preview the list first, then remove `--dry-run` to create the workspace.
+
+```sh
+bun src/cli.ts add https://github.com/your-login --personal --dry-run
+```
+
+Personal discovery includes accessible private repositories you own. It excludes organization repositories and projects where you are a collaborator. The same activity window and fork rules apply.
+
 ## Monitor a team or client
 
 | Goal | How GSM handles it |
@@ -137,7 +147,7 @@ Run `bun link` from the checkout to expose `gsm` on your Bun binary path, or sub
 
 | Command | What it does |
 | --- | --- |
-| `gsm add ORG_URL [options]` | Create a workspace from a GitHub organization. See [discovery options](docs/workspaces.md#automatic-discovery). |
+| `gsm add URL [options]` | Create a workspace from a GitHub organization or your own profile (`--personal`). See [discovery options](docs/workspaces.md#automatic-discovery). |
 | `gsm init NAME [DIR]` | Create a workspace for a local project. Defaults to the current directory and preserves existing configurations. |
 | `gsm check NAME` | Validate the configuration offline. |
 | `gsm scan NAME [--json]` | Scan now and save a snapshot without sending notifications. |

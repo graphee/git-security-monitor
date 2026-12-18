@@ -11,7 +11,7 @@ import { serve } from "./web";
 
 const usage = `GSM · Git Security Monitor
 
-  gsm add ORG_URL [options]           Discover active GitHub repositories
+  gsm add URL [options]               Discover active GitHub repositories
   gsm init NAME [DIRECTORY]           Create a local workspace
   gsm check NAME                      Validate configuration
   gsm scan NAME [--json]              Save a scan without sending notifications
@@ -23,7 +23,8 @@ const usage = `GSM · Git Security Monitor
   gsm serve NAME [NAME ...] [--port 8787]  Serve a read-only dashboard
 
 Add options:
-  --name NAME          Workspace name (defaults to the lowercase organization)
+  --personal           Discover only repositories owned by your signed-in account
+  --name NAME          Workspace name (defaults to the lowercase owner login)
   --days N             Last push within N days (default 90, skips archives)
   --include-forks      Include active forks for this workspace only
   --dry-run            Preview the repository list without writing anything
@@ -84,6 +85,7 @@ async function main() {
       allowPositionals: true,
       options: {
         help: { type: "boolean", short: "h" },
+        personal: { type: "boolean" },
         name: { type: "string" },
         days: { type: "string" },
         "include-forks": { type: "boolean" },

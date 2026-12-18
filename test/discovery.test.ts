@@ -8,7 +8,7 @@ import {
 } from "node:fs";
 import { join } from "node:path";
 import { tmpdir } from "node:os";
-import { discover, organization, refreshRepositories } from "../src/discovery";
+import { discover, ownerLogin, refreshRepositories } from "../src/discovery";
 import {
   createWorkspace,
   defaultSchedule,
@@ -40,9 +40,11 @@ afterEach(() => {
   rmSync(home, { recursive: true, force: true });
 });
 
-test("accepts only HTTPS GitHub organization URLs", () => {
-  expect(organization("https://github.com/Example-Org/")).toBe(org.login);
-  expect(organization("https://github.com/orgs/Example-Org")).toBe(org.login);
+test("accepts GitHub profile URLs and reserves /orgs/ for organizations", () => {
+  expect(ownerLogin("https://github.com/Example-Org/")).toBe(org.login);
+  expect(ownerLogin("https://github.com/orgs/Example-Org")).toBe(org.login);
+  expect(ownerLogin("https://github.com/me", true)).toBe("me");
+  expect(() => ownerLogin("https://github.com/orgs/me", true)).toThrow();
   for (const bad of [
     "http://github.com/name",
     "https://github.com.evil.test/name",
@@ -52,7 +54,7 @@ test("accepts only HTTPS GitHub organization URLs", () => {
     "https://github.com/a%2Fb",
     "https://github.com/",
   ]) {
-    expect(() => organization(bad)).toThrow();
+    expect(() => ownerLogin(bad)).toThrow();
   }
 });
 
@@ -120,6 +122,28 @@ test("rejects account mismatches and invalid or empty inventories", async () => 
   }
 });
 
+test("personal discovery rejects changed identities and repositories owned by others", async () => {
+  const user = { login: "Example-User", type: "User", id: 456 };
+  const options = { personal: true, expectedId: user.id, now };
+  for (const account of [
+    { ...user, login: "other" },
+    { ...user, id: 457 },
+    { ...user, type: "Organization" },
+  ]) {
+    await expect(
+      discover(async () => account, user.login, 90, options),
+    ).rejects.toThrow("identity");
+  }
+  await expect(
+    discover(
+      async (path) => (path === "/user" ? user : [repo("foreign")]),
+      user.login,
+      90,
+      options,
+    ),
+  ).rejects.toThrow("Unexpected repository");
+});
+
 test("a failed refresh preserves the selection and fixed lists bypass discovery", async () => {
   const config = settings.parse({
     workspace: "sample",
@@ -166,6 +190,11 @@ function cli(...args: string[]) {
       const org=${JSON.stringify(org)};
       const name=process.env.MOCK_REPO || "api";
       const r={owner:org,name,archived:false,fork:!!process.env.MOCK_FORK,pushed_at:new Date().toISOString(),default_branch:"main"};
+      const user={login:"Example-User",id:456,type:"User"};
+      if(path==="/user")return Response.json(user);
+      if(path==="/user/repos?affiliation=owner&per_page=100&page=1")
+        return Response.json([{...r,owner:user,private:true}]);
+      if(path==="/repos/Example-User/"+name)return Response.json({...r,owner:user});
       if(path==="/orgs/Example-Org")return Response.json(org);
       if(path.startsWith("/orgs/Example-Org/repos?"))return Response.json([r]);
       if(path==="/repos/Example-Org/"+name)return Response.json(r);
@@ -197,6 +226,24 @@ function cli(...args: string[]) {
   );
 }
 const url = "https://github.com/Example-Org";
+test("personal CLI discovery requires authentication and refreshes only owned repositories", () => {
+  const add = ["add", "https://github.com/Example-User", "--personal"];
+  const auth = ["--token-env", "DEMO_TOKEN"];
+  expect(cli(...add, "--public").exitCode).toBe(1);
+  expect(cli(...add).exitCode).toBe(1);
+  expect(cli("add", url, "--personal", ...auth).exitCode).toBe(1);
+  expect(cli(...add, ...auth, "--dry-run").exitCode).toBe(0);
+  expect(existsSync(directory("example-user"))).toBe(false);
+  expect(cli(...add, ...auth).exitCode).toBe(0);
+  expect(load("example-user").github).toMatchObject({
+    personal: true,
+    ownerId: 456,
+    repositories: ["api"],
+  });
+  expect(cli("tick", "example-user").exitCode).toBe(2);
+  expect(load("example-user").github?.repositories).toEqual(["new-api"]);
+});
+
 test("CLI previews without writes, initializes from a URL and refuses to overwrite", () => {
   const preview = cli("add", url, "--dry-run", "--public");
   expect(preview.exitCode).toBe(0);

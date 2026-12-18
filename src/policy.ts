@@ -20,6 +20,7 @@ const github = z.strictObject({
   ownerId: z.number().int().positive(),
   repositories: z.array(project).min(1),
   activeDays: activeDays.optional(),
+  personal: z.boolean().optional(),
   includeForks: z.boolean().optional(),
   dependabot: z.boolean().default(true),
   auth: z
