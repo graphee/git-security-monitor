@@ -22,9 +22,14 @@ async function start() {
   for (const p of data.projects) $("#projects").add(new Option(p, p));
   const list = $("#list"),
     detail = $("#detail"),
+    groupButton = $("#group"),
     copy = $("#copy"),
     area = $("textarea");
   function show(group, button) {
+    $("#link").hidden = false;
+    $("#dependencies").hidden = false;
+    $("#packages").hidden = false;
+    copy.textContent = "Copy prompt";
     if (selected) selected.setAttribute("aria-pressed", "false");
     selected = button;
     button.setAttribute("aria-pressed", "true");
@@ -48,14 +53,40 @@ async function start() {
       );
       packages.append(block);
     }
+    loadPrompt(
+      "/prompt?" +
+        new URLSearchParams({ repo: f.repo, id: f.id, time: data.time }),
+    );
+  }
+  function showGroup(project, groups) {
+    selected?.setAttribute("aria-pressed", "false");
+    selected = groupButton;
+    groupButton.setAttribute("aria-pressed", "true");
+    $("#project").textContent = project;
+    $("#id").textContent = groups.length + " filtered findings";
+    $("#level").textContent = "";
+    $("#link").hidden = true;
+    $("#dependencies").hidden = true;
+    $("#packages").hidden = true;
+    copy.textContent = "Copy grouped prompt";
+    loadPrompt("/prompt/group", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        time: data.time,
+        repo: project,
+        ids: groups.map((g) => g[0].id),
+      }),
+    });
+    if (innerWidth < 780) detail.scrollIntoView();
+  }
+  function loadPrompt(url, options) {
     area.value = "Loading…";
+    area.scrollTop = 0;
     copy.disabled = true;
     $("#status").textContent = "";
     const request = ++seq;
-    fetch(
-      "/prompt?" +
-        new URLSearchParams({ repo: f.repo, id: f.id, time: data.time }),
-    )
+    fetch(url, options)
       .then(async (r) => {
         if (!r.ok) throw Error();
         const value = await r.text();
@@ -80,6 +111,7 @@ async function start() {
     }
   };
   function render() {
+    ++seq;
     const project = $("#projects").value,
       query = $("#search").value.trim().toLowerCase(),
       level = $("#severity").value.toLowerCase();
@@ -95,6 +127,19 @@ async function start() {
       ),
     );
     $("#count").textContent = groups.length + " of " + data.rows.length;
+    groupButton.disabled = !project || groups.length < 2;
+    groupButton.setAttribute("aria-pressed", "false");
+    groupButton.title = !project
+      ? "Choose one project to group findings"
+      : groups.length < 2
+        ? "At least two matching findings are required"
+        : "Combine all matching findings for " + project;
+    groupButton.textContent = project
+      ? "Group prompts (" + groups.length + ")"
+      : "Group prompts";
+    groupButton.onclick = groupButton.disabled
+      ? null
+      : () => showGroup(project, groups);
     list.replaceChildren();
     list.scrollTop = 0;
     detail.hidden = true;

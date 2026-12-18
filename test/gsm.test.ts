@@ -20,7 +20,7 @@ import {
 } from "../src/policy";
 import { verifyRepo } from "../src/github";
 import { weeklySlot, tick, services, slack, email } from "../src/notify";
-import { prompt, digest, issues } from "../src/report";
+import { prompt, groupedPrompt, digest, issues } from "../src/report";
 import { nodeFindings, nodePins } from "../src/scan";
 import { within } from "../src/nuget";
 
@@ -343,4 +343,42 @@ test("Github reads only explicit targets and rejects mismatched repositories bef
   });
   expect(paths).toEqual(["/repos/example/one"]);
   expect(report.projects[0].gaps).toHaveLength(1);
+});
+test("group prompts include only the selected project and advisories, once each", () => {
+  const p = r.projects[0],
+    f = p.findings[0];
+  p.branch = "main";
+  p.findings.push(
+    { ...f, file: "second.lock" },
+    {
+      ...f,
+      id: "CVE-2",
+      severity: "high",
+      kev: true,
+      link: "https://example.test/two",
+    },
+    { ...f, id: "CVE-3", package: "hidden" },
+  );
+  r.projects.push({
+    name: "other",
+    origin: "private",
+    gaps: [],
+    findings: [
+      { ...f, repo: "other", package: "foreign" },
+      { ...f, repo: "other", id: "CVE-4" },
+    ],
+  });
+  const text = groupedPrompt(r, "project", ["CVE-2", f.id, "CVE-2"]);
+  expect(text).toContain("2 security findings");
+  expect(text).toContain("main");
+  expect(text).toContain("second.lock");
+  expect(text).toContain("https://example.test/two");
+  expect(text.match(/CVE-2"/g)).toHaveLength(1);
+  expect(text).toContain(f.id);
+  expect(text).not.toContain("foreign");
+  expect(text).not.toContain("hidden");
+  expect(text).not.toContain(home);
+  expect(() => groupedPrompt(r, "project", ["CVE-2", "CVE-4"])).toThrow();
+  expect(() => groupedPrompt(r, "project", [])).toThrow();
+  expect(() => groupedPrompt(r, "", [f.id])).toThrow();
 });

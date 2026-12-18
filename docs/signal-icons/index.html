@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>GSM · Signal icons</title><link id="favicon" rel="icon" href="A-classic.svg">
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f1f5f4;color:#102e33;font:15px system-ui,sans-serif}
+header{background:#102e33;color:white}
+main,nav{max-width:1060px;width:94%;margin:auto}
+nav,section,.legend,.legend span,footer,.lockup,.mini{display:flex;align-items:center}
+nav{height:66px;gap:12px}
+strong{font-size:23px;letter-spacing:-.03em}
+nav span{color:#bdd0d3}
+nav b{margin-left:auto;font-weight:550}
+section,footer{justify-content:space-between;margin:26px 0 20px;gap:14px;flex-wrap:wrap}
+h1{font-size:25px;letter-spacing:-.03em;margin:0}
+.legend{gap:15px;font-size:13px;font-weight:550}
+.legend span{gap:6px}
+i{width:11px;height:11px;border-radius:3px}
+#options{display:grid;grid-template-columns:repeat(3,1fr);gap:18px}
+button{color:inherit;background:white;padding:0;border:1px solid #d5dfdd;font:inherit;cursor:pointer;border-radius:14px;overflow:hidden;text-align:left}
+button:focus-visible,button:hover,button[aria-pressed=true]{outline:3px solid #00745c;outline-offset:2px}
+.large{height:158px;display:grid;place-items:center;background:#102e33}
+.large img{width:94px;height:94px}
+.caption{padding:16px 18px;font-size:16px;font-weight:650;letter-spacing:-.02em;display:flex;align-items:center;gap:10px}
+.caption b{color:#00634f;font-size:13px;font-weight:750;border-radius:6px;background:#dff5ee;padding:4px 8px}
+.mini{margin:0 18px 16px;justify-content:space-between;gap:8px;color:#51696e;font-size:12px}
+.lockup{gap:9px;color:#102e33}
+.mini>span:last-child{display:flex;align-items:center;gap:8px}
+.tile{border-radius:8px;background:#102e33;display:grid;place-items:center;width:34px;height:34px}
+footer{color:#4a6565;font-size:14px;margin:20px 0 26px}
+a{color:#006751;font-weight:600;text-underline-offset:3px}
+@media(max-width:850px){#options{grid-template-columns:repeat(2,1fr)}}
+@media(max-width:580px){#options{grid-template-columns:1fr}nav span{display:none}.legend{gap:9px}header{position:sticky;top:0}}
+</style>
+<header><nav><img id="icon" alt="" width="32" height="32" src="A-classic.svg"><strong>GSM</strong><span>Git Security Monitor</span><b id="chosen">Signal icons</b></nav></header>
+<main>
+<section><h1>Signal icons</h1><div class="legend"><span><i style="background:#47dbaa"></i>Low</span><span><i style="background:#ffda54"></i>Medium</span><span><i style="background:#ff963c"></i>High</span><span><i style="background:#ff5765"></i>Critical</span></div></section>
+<div id="options"></div>
+<footer><span>Choose an icon to preview it in the header and browser tab.</span><a id="download" href="A-classic.svg" download>Download A · SVG</a></footer>
+</main>
+<script>
+const files=['A-classic','B-fast-signal','C-critical','D-segments','E-git-nodes','F-shield']
+const names=['Classic','Fast signal','Critical','Segments','Git nodes','Shield']
+const $=q=>document.querySelector(q)
+files.forEach((f,i)=>{
+ const b=document.createElement('button'),src=f+'.svg'
+ b.innerHTML='<div class="large"><img src="'+src+'" alt=""></div><div class="caption"><b>'+f[0]+'</b>'+names[i]+'</div><div class="mini"><span class="lockup"><img src="'+src+'" width="32" height="32" alt=""><strong>GSM</strong></span><span><span class="tile"><img src="'+src+'" width="16" height="16" alt=""></span>16 px</span></div>'
+ b.setAttribute('aria-pressed','false')
+ b.onclick=()=>{
+ document.querySelectorAll('button').forEach(el=>el.setAttribute('aria-pressed',el===b))
+ $('#icon').src=src;$('#favicon').href=src
+ $('#chosen').textContent=f[0]+' · '+names[i]
+ $('#download').href=src;$('#download').textContent='Download '+f[0]+' · SVG'
+ }
+ $('#options').append(b)
+})
+</script></html>

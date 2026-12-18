@@ -39,12 +39,8 @@ nav,
 nav {
   height: 66px;
 }
-svg {
-  color: #7ee8b7;
-}
-strong {
-  font-size: 23px;
-  letter-spacing: -0.03em;
+nav img {
+  flex: none;
 }
 nav span {
   color: #bdd0d3;
@@ -223,6 +219,7 @@ textarea {
   font-size: 13px;
   display: block;
 }
+#group,
 #copy {
   border: 0;
   border-radius: 8px;
@@ -230,7 +227,29 @@ textarea {
   font-weight: 600;
   color: white;
   background: var(--accent);
+}
+#copy {
   margin-top: 14px;
+}
+#group {
+  white-space: nowrap;
+  padding: 10px 14px;
+}
+#group[aria-pressed="true"] {
+  background: #def4eb;
+  color: #005947;
+}
+#detail:has(#packages[hidden]) textarea {
+  height: min(45vh, 360px);
+}
+#group:disabled {
+  background: #e2e8e8;
+  color: #526569;
+  cursor: not-allowed;
+}
+#group:hover:enabled {
+  background: #024938;
+  color: white;
 }
 #copy:hover {
   background: #024938;
@@ -272,6 +291,9 @@ section button:focus-visible {
   select {
     max-width: 45%;
     flex: 1;
+  }
+  #group {
+    width: 100%;
   }
   .filters {
     gap: 8px;

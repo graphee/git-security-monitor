@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { Store } from "./store";
-import { issues, prompt, gaps } from "./report";
+import { issues, prompt, groupedPrompt, gaps } from "./report";
 
 export function serve(db: Store, port: number) {
   const password = process.env.GSM_PASSWORD;
@@ -17,7 +17,8 @@ export function serve(db: Store, port: number) {
   const server = Bun.serve({
     port,
     hostname,
-    fetch(req) {
+    maxRequestBodySize: 1024 * 1024,
+    async fetch(req) {
       const url = new URL(req.url);
       const headers = {
         "Cache-Control": "no-store",
@@ -35,6 +36,33 @@ export function serve(db: Store, port: number) {
             status: 401,
             headers: { "WWW-Authenticate": 'Basic realm="GSM"' },
           });
+      }
+      if (req.method === "POST" && url.pathname === "/prompt/group") {
+        if (
+          req.headers.get("content-type")?.split(";")[0] !== "application/json"
+        )
+          return new Response(null, { status: 415, headers });
+        const selection = await req.json().catch(() => null);
+        if (
+          !selection ||
+          typeof selection.repo !== "string" ||
+          !Array.isArray(selection.ids) ||
+          !selection.ids.length ||
+          !selection.ids.every((id: unknown) => typeof id === "string" && id)
+        )
+          return new Response("Invalid selection", { status: 400, headers });
+        const r = db.latest();
+        if (r && selection.time === r.time) {
+          try {
+            return new Response(
+              groupedPrompt(r, selection.repo, selection.ids),
+              { headers },
+            );
+          } catch {
+            // The requested set must exist in its entirety in this project.
+          }
+        }
+        return new Response("Reload the latest scan", { status: 409, headers });
       }
       if (req.method !== "GET") return new Response(null, { status: 405 });
       if (url.pathname === "/api") {
@@ -66,7 +94,15 @@ export function serve(db: Store, port: number) {
         return new Response("Reload the latest scan", { status: 409, headers });
       }
       const file = url.pathname === "/" ? "index.html" : url.pathname.slice(1);
-      if (["index.html", "dashboard.css", "dashboard.js"].includes(file))
+      if (
+        [
+          "index.html",
+          "dashboard.css",
+          "dashboard.js",
+          "gsm.svg",
+          "gsm-logo.svg",
+        ].includes(file)
+      )
         return new Response(Bun.file(import.meta.dir + "/" + file), {
           headers,
         });
