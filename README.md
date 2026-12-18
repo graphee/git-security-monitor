@@ -21,7 +21,7 @@
   <a href="https://github.com/graphee/git-security-monitor/releases/latest">Latest release</a>
 </p>
 
-GSM is a self-hosted security monitor for developers who maintain several projects. Scan a local checkout or selected GitHub repositories with [Trivy](https://github.com/aquasecurity/trivy), then review the affected packages, files, advisory links and patched versions in one place.
+GSM is a self-hosted security monitor for developers who maintain several projects. Scan a local checkout or repositories from [your personal GitHub account](#monitor-your-personal-github-account) and [organizations](#add-a-github-organization) with [Trivy](https://github.com/aquasecurity/trivy), then review the affected packages, files, advisory links and patched versions in one place.
 
 Run a one-off check in the terminal or leave a worker running. Each **workspace** has its own SQLite history, scan schedule, weekly email recipients and Slack destination. You can monitor your own projects and a client’s repositories without putting their findings in the same report.
 
@@ -31,7 +31,9 @@ Run a one-off check in the terminal or leave a worker running. Each **workspace*
 
 Try two workspaces and four sample projects with Docker Compose v2. You’ll need internet access for the container build and Trivy’s vulnerability database. No GitHub account, API keys or local projects are required.
 
-[Download the latest source ZIP](https://github.com/graphee/git-security-monitor/archive/refs/heads/main.zip), extract it and run this command inside the extracted folder.
+[Download the v0.2.0 Docker demo ZIP](https://github.com/graphee/git-security-monitor/releases/download/v0.2.0/gsm-demo-0.2.0.zip) · [SHA-256 checksum](https://github.com/graphee/git-security-monitor/releases/download/v0.2.0/SHA256SUMS) · [Release notes](https://github.com/graphee/git-security-monitor/releases/tag/v0.2.0)
+
+Extract the ZIP and run this command in the folder containing `compose.demo.yaml`.
 
 ```sh
 docker compose -f compose.demo.yaml up --build
@@ -48,13 +50,11 @@ docker compose -f compose.demo.yaml up --build
 
 </details>
 
-The [v0.1.0 demo ZIP](https://github.com/graphee/git-security-monitor/releases/download/v0.1.0/gsm-demo-0.1.0.zip) predates these [privacy defaults](#privacy--data-flow) and leaves Trivy telemetry and version checks enabled.
-
 1. Wait for both scans to finish. Open [127.0.0.1:8788](http://127.0.0.1:8788) and sign in as `gsm` with the **Demo password** printed in the terminal.
 2. In **demo-store**, open a finding to inspect the affected file, package and patched version.
 3. Use **Workspace** in the top right to switch to **demo**. The project list now contains only **example**.
 
-The [demo](compose.demo.yaml) scans temporary Python manifests inside the container. It never installs the sample packages, mounts your repositories or sends alerts. Findings can change as Trivy updates its database.
+The [demo](compose.demo.yaml) scans temporary Python manifests inside the container. It never installs the sample packages, mounts your repositories or sends alerts. The demo uses the same [privacy defaults](#privacy--data-flow) as the CLI. Trivy telemetry and version checks are disabled. Database updates remain enabled, so findings can change over time.
 
 To stop, press **Ctrl+C** and run `docker compose -f compose.demo.yaml down`. Both demo workspaces disappear when the container stops.
 
