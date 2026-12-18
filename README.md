@@ -12,7 +12,9 @@
 </p>
 
 <p align="center">
-  <a href="#quick-start">Try the demo</a> ·
+  <a href="https://gsm.graphee.co">gsm.graphee.co</a> ·
+  <a href="https://gsm.graphee.co/#demo">Live demo</a> ·
+  <a href="#quick-start">Run locally</a> ·
   <a href="#how-gsm-fits-with-other-tools">Compare tools</a> ·
   <a href="#scan-your-own-project">Scan a project</a> ·
   <a href="docs/workspaces.md">Configure monitoring</a> ·
@@ -29,7 +31,9 @@ Run a one-off check in the terminal or leave a worker running. Each **workspace*
 
 ## Quick start
 
-Try two workspaces and four sample projects with Docker Compose v2. You’ll need internet access for the container build and Trivy’s vulnerability database. No GitHub account, API keys or local projects are required.
+**In your browser**, [open the interactive dashboard](https://gsm.graphee.co/#demo) to switch between two sample workspaces, filter findings and copy a fix prompt. The demo uses sample data and requires no installation or GitHub login.
+
+**On your machine**, run a real Trivy scan of four sample projects with Docker Compose v2. You’ll need internet access for the container build and Trivy’s vulnerability database. No GitHub account, API keys or local projects are required.
 
 [Download the v0.2.0 Docker demo ZIP](https://github.com/graphee/git-security-monitor/releases/download/v0.2.0/gsm-demo-0.2.0.zip) · [SHA-256 checksum](https://github.com/graphee/git-security-monitor/releases/download/v0.2.0/SHA256SUMS) · [Release notes](https://github.com/graphee/git-security-monitor/releases/tag/v0.2.0)
 
