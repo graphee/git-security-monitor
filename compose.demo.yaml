@@ -1,0 +1,33 @@
+name: gsm-demo
+services:
+  demo:
+    build: .
+    ports:
+      - "127.0.0.1:8788:8788"
+    environment:
+      GSM_HOME: /tmp/gsm
+      GSM_BIND: 0.0.0.0
+    tmpfs:
+      - /tmp
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    entrypoint: ["/bin/sh", "-ec"]
+    command:
+      - |
+        mkdir -p /tmp/example /tmp/gsm/demo
+        printf 'requests==2.19.1\n' > /tmp/example/requirements.txt
+        cat > /tmp/gsm/demo/config.json <<'JSON'
+        {
+          "workspace": "demo",
+          "local": [{"name": "example", "path": "/tmp/example"}],
+          "feeds": false,
+          "schedule": {"timezone": "UTC", "everyHours": 24, "weeklyDay": "Mon", "weeklyHour": 8}
+        }
+        JSON
+        echo "Scanning the example manifest. Trivy downloads its database on first use."
+        bun src/cli.ts scan demo
+        GSM_PASSWORD=$$(bun -e 'console.log(crypto.randomUUID())')
+        export GSM_PASSWORD
+        echo "Open http://127.0.0.1:8788 and sign in as gsm"
+        echo "Demo password: $$GSM_PASSWORD"
+        exec bun src/cli.ts serve demo --port 8788

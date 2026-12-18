@@ -1,0 +1,96 @@
+# Configure a GSM workspace
+
+[Back to the README](../README.md) · [Local configuration](../examples/config.json) · [GitHub configuration](../examples/github.json)
+
+Use one workspace per client or organization. Names use lowercase letters, digits and hyphens. Give every project a unique name within its workspace.
+
+| Installation | Configuration | Scan history |
+| --- | --- | --- |
+| Native CLI | `~/.gsm/NAME/config.json` | `~/.gsm/NAME/gsm.sqlite` |
+| Docker Compose, on the host | `data/NAME/config.json` | `data/NAME/gsm.sqlite` |
+
+Set `GSM_HOME` to change the native storage root. Docker uses `/data` inside the container. Each database retains the latest 30 snapshots and is bound to the workspace name and numeric GitHub owner ID. A local-only workspace has no owner. **Create a new workspace to change that identity.**
+
+## Local projects with Docker
+
+The standard [Compose file](../compose.yaml) runs a worker and a read-only dashboard. It is separate from the disposable quick start. These instructions assume a fresh checkout and a POSIX shell.
+
+```sh
+umask 077
+mkdir -p data/demo projects/demo/example
+cp -n examples/config.json data/demo/config.json
+cp -n .env.example .env
+```
+
+1. Set `GSM_WORKSPACE=demo` and set `GSM_PASSWORD` in `.env` to a unique random password of at least 16 characters. Choose a different host port with `GSM_PORT` if needed.
+2. Place the project inside `projects/demo/example` or change the worker’s read-only bind mount to point at your checkout. The default mapping exposes `projects/demo` as `/projects` inside the worker. Use container paths in the configuration.
+3. On Linux, ensure the unprivileged container user can read the configuration and project files and write to the workspace directory. Check its numeric ID with `docker compose run --rm --build --entrypoint id worker`. Grant access to that user without making client files world-readable.
+
+```sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose logs --tail 20 worker
+```
+
+Open [127.0.0.1:8787](http://127.0.0.1:8787) and sign in as `gsm` with the password you set. Refresh after the first scan. To inspect the stored report or stop the services, run the corresponding command.
+
+```sh
+docker compose exec worker bun src/cli.ts report demo
+docker compose down
+```
+
+The bind-mounted data survives shutdown. Recreate services after changing configuration or credentials with `docker compose up -d --force-recreate`. For each client use a separate checkout, Compose project name, env file, storage and host port. Use `docker compose -p CLIENT` consistently when choosing a project name.
+
+## GitHub repositories
+
+Start with [examples/github.json](../examples/github.json) in a **new** workspace. Replace the sample values before starting the worker. Omit the `email` and `slack` sections until you have reviewed the results and confirmed the recipients.
+
+- Set `workspace` to the directory name. Set `github.owner` to the account login and use `gh api users/OWNER --jq .id` to look up `github.ownerId`.
+- List exact repository names in `github.repositories`. Include only projects you are authorized to monitor. GSM checks the owner ID, login and repository name before reading files. Archived or mismatched repositories produce coverage gaps.
+- For public projects, you can omit `github.auth`. Set `github.dependabot` to `false` if you lack access to alerts.
+- For private projects, use a separate fine-grained token or GitHub App installation per owner. Grant read-only access to metadata and contents, plus Dependabot alerts when enabled. Restrict access to the selected repositories.
+
+A token configuration looks like `"auth": {"tokenEnv": "DEMO_GH_TOKEN"}`. For an App, replace the value of `github.auth` with this object, using your own IDs.
+
+```json
+{
+  "appId": 123,
+  "installationId": 456,
+  "keyFile": "/run/secrets/github.pem"
+}
+```
+
+Mount the private key read-only in the worker at that path. GSM requests an installation token limited to the configured repositories.
+
+Keys ending in `Env` specify the **name** of an environment variable. Supply its value to the worker through its environment or the private Compose `.env` file. Never commit credentials, workspace configurations, databases or reports.
+
+## Scan schedule
+
+```json
+{
+  "timezone": "Europe/Paris",
+  "everyHours": 6,
+  "weeklyDay": "Mon",
+  "weeklyHour": 8
+}
+```
+
+Use this object as `schedule`. The worker runs immediately when there is no matching snapshot. It measures `everyHours` (1–168) from the latest scan. A manual scan updates the snapshot and resets the interval. The next tick considers that snapshot for delivery.
+
+Run one worker per workspace. A SQLite lease guards against overlapping jobs. If using an external scheduler, invoke `gsm tick NAME` instead. For native installations, restart the worker and dashboard after changing the configuration.
+
+With `feeds` enabled, GSM checks exact Node.js pins against the Node Security WG index, literal stable NuGet declarations against NuGet’s vulnerability feed and CVE IDs against CISA KEV. Setting `feeds` to `false` disables those three checks. Trivy still needs its database and GitHub targets still use GitHub.
+
+## Weekly email
+
+Set the sender, approved recipients and `smtpUrlEnv` in the `email` section. Provide a URL such as `smtps://USER:PASSWORD@HOST:465` or `smtp://USER:PASSWORD@HOST:587` with URL-encoded credentials. Remote SMTP without implicit TLS requires STARTTLS.
+
+The first tick at or after the configured hour on the selected weekday in the chosen IANA timezone refreshes the scan and sends the report. The worker must run that day. Reports include up to 20 findings per project, coverage gaps and changes since the last successful email for the same project selection. Recipients can see one another’s addresses. Failed sends retry on subsequent ticks.
+
+## Slack alerts
+
+Use a private Slack incoming webhook per workspace. Set `slack.webhookEnv` to the variable name that holds the URL. The first tick may send a summary of existing urgent matches. Subsequent scans alert on newly detected critical findings and known exploitation matches.
+
+Delivery latency depends on the scan interval. Failed sends retry independently of email. GSM suppresses repeats by project and advisory ID until a complete scan observes resolution.
+
+Read the [security policy](../SECURITY.md) before sharing reports or enabling remote access.
