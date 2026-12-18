@@ -9,19 +9,22 @@ export const slug = z
     /^[a-z0-9][a-z0-9-]{0,62}$/,
     "Use a lowercase workspace name with letters, digits or hyphens",
   );
-const project = z
+export const project = z
   .string()
   .regex(/^[a-zA-Z0-9_.-]{1,100}$/)
   .refine((n) => n !== "." && n !== "..");
-const env = z.string().regex(/^[A-Z_][A-Z_0-9]*$/);
+export const env = z.string().regex(/^[A-Z_][A-Z_0-9]*$/);
+export const activeDays = z.number().int().min(1).max(3650);
 const github = z.strictObject({
   owner: z.string().regex(/^[\w-]+$/),
   ownerId: z.number().int().positive(),
   repositories: z.array(project).min(1),
+  activeDays: activeDays.optional(),
   dependabot: z.boolean().default(true),
   auth: z
     .union([
       z.strictObject({ tokenEnv: env }),
+      z.strictObject({ gh: z.literal(true) }),
       z.strictObject({
         appId: z.number().int().positive(),
         installationId: z.number().int().positive(),
@@ -63,6 +66,12 @@ export const settings = z
     slack: z.strictObject({ webhookEnv: env }).optional(),
   })
   .superRefine((c, ctx) => {
+    if (c.github?.activeDays && c.github.auth && "appId" in c.github.auth)
+      ctx.addIssue({
+        code: "custom",
+        message:
+          "Use a fixed repository list with scoped GitHub App installations",
+      });
     const names = [
       ...c.local.map((l) => l.name),
       ...(c.github?.repositories ?? []),
@@ -114,24 +123,30 @@ export function directory(name: string) {
   );
   return dir;
 }
+export const defaultSchedule = {
+  timezone: "UTC",
+  everyHours: 24,
+  weeklyDay: "Mon",
+  weeklyHour: 8,
+};
 export function init(name: string, path: string, label = "project") {
-  const dir = directory(name);
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
+  return createWorkspace(
+    settings.parse({
+      workspace: name,
+      local: [
+        { name: project.safeParse(label).success ? label : "project", path },
+      ],
+      schedule: defaultSchedule,
+    }),
+  );
+}
+export function createWorkspace(config: Config, fresh = false) {
+  const dir = directory(config.workspace);
+  if (fresh) mkdirSync(join(dir, ".."), { recursive: true, mode: 0o700 });
+  mkdirSync(dir, { recursive: !fresh, mode: 0o700 });
   if (lstatSync(dir).isSymbolicLink())
     throw Error("Refusing symlinked workspace");
   const file = join(dir, "config.json");
-  const config = settings.parse({
-    workspace: name,
-    local: [
-      { name: project.safeParse(label).success ? label : "project", path },
-    ],
-    schedule: {
-      timezone: "UTC",
-      everyHours: 24,
-      weeklyDay: "Mon",
-      weeklyHour: 8,
-    },
-  });
   writeFileSync(file, JSON.stringify(config, null, 2) + "\n", {
     flag: "wx",
     mode: 0o600,

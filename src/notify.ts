@@ -157,8 +157,7 @@ export function tick(db: Store, now = new Date(), io = services) {
       weekly ||
       now.getTime() - Date.parse(r.time) >= c.schedule.everyHours * 3600000
     ) {
-      r = await io.collect(c);
-      db.save(r);
+      r = await db.scan(io.collect);
       if (weekly) db.put("weeklyScan", slot);
     }
     await notify(db, r, now, io);

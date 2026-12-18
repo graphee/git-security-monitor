@@ -30,12 +30,36 @@ export function verifyRepo(cfg: GitHub, name: string, r: Repo) {
   )
     throw Error("Repository outside workspace or archived");
 }
+export function cliToken() {
+  const gh = Bun.which("gh");
+  if (!gh) return;
+  const result = Bun.spawnSync(
+    [gh, "auth", "token", "--hostname", "github.com"],
+    {
+      stdout: "pipe",
+      stderr: "ignore",
+      stdin: "ignore",
+    },
+  );
+  if (result.exitCode === 0)
+    return result.stdout.toString().trim() || undefined;
+}
+
+export function githubApi(token?: string): Api {
+  return (path) => request(path, token);
+}
+
 export async function connect(cfg: GitHub): Promise<Api> {
   const auth = cfg.auth;
-  if (!auth) return (path) => request(path, undefined);
-  if ("tokenEnv" in auth) {
-    const token = required(auth.tokenEnv);
-    return (path) => request(path, token);
+  if (!auth) return githubApi();
+  if ("tokenEnv" in auth) return githubApi(required(auth.tokenEnv));
+  if ("gh" in auth) {
+    const token = cliToken();
+    if (!token)
+      throw Error(
+        "GitHub CLI authentication unavailable. Run gh auth login for github.com.",
+      );
+    return githubApi(token);
   }
   const app = auth.appId,
     id = auth.installationId;

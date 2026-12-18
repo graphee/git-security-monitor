@@ -2,8 +2,8 @@
 import { parseArgs } from "node:util";
 import { resolve, basename } from "node:path";
 import { ZodError } from "zod";
-import { init, load, slug, directory } from "./policy";
-import { collect } from "./collect";
+import { init, load, slug, directory, createWorkspace } from "./policy";
+import { planWorkspace, type AddOptions } from "./discovery";
 import { Store } from "./store";
 import { issues, label, gaps, prompt, digest } from "./report";
 import { tickIfIdle } from "./notify";
@@ -11,6 +11,7 @@ import { serve } from "./web";
 
 const usage = `GSM · Git Security Monitor
 
+  gsm add ORG_URL [options]           Discover active GitHub repositories
   gsm init NAME [DIRECTORY]           Create a local workspace
   gsm check NAME                      Validate configuration
   gsm scan NAME [--json]              Save a scan without sending notifications
@@ -21,9 +22,79 @@ const usage = `GSM · Git Security Monitor
   gsm worker NAME                     Check schedules once a minute
   gsm serve NAME [NAME ...] [--port 8787]  Serve a read-only dashboard
 
+Add options:
+  --name NAME          Workspace name (defaults to the lowercase organization)
+  --days N             Last push within N days (default 90, skips forks and archives)
+  --dry-run            Preview the repository list without writing anything
+  --scan               Run the first scan immediately
+  --token-env VAR      Read a GitHub token from this variable
+  --public             Only use public access (default uses gh login if available)
+
 GSM_HOME defaults to ~/.gsm. Only serve accepts multiple workspaces.`;
+async function add(url: string, options: AddOptions) {
+  if (options.scan && options["dry-run"])
+    throw Error("Choose either --scan or --dry-run");
+  const { config, visible, api } = await planWorkspace(url, options);
+  const github = config.github!;
+  const name = config.workspace;
+  console.log(
+    github.owner +
+      " · " +
+      (github.auth
+        ? "gh" in github.auth
+          ? "GitHub CLI"
+          : "token"
+        : "public access only"),
+  );
+  console.log(
+    name +
+      " · " +
+      github.repositories.length +
+      " of " +
+      visible +
+      " repositories active in the last " +
+      github.activeDays +
+      " days",
+  );
+  for (const repo of github.repositories) console.log("  " + repo);
+  if (options["dry-run"]) return;
+  const file = createWorkspace(config, true);
+  const db = new Store(config);
+  try {
+    console.log("Created " + file);
+    if (options.scan) {
+      const report = await db.exclusive(() => db.scan(undefined, api));
+      console.log(issues(report).length + " findings");
+      for (const gap of gaps(report)) console.error("Coverage: " + gap);
+      if (gaps(report).length) process.exitCode = 2;
+    } else console.log("First scan: gsm scan " + name);
+    console.log("Dashboard: gsm serve " + name);
+    console.log("Scheduled scans: gsm worker " + name);
+  } finally {
+    db.db.close();
+  }
+}
+
 async function main() {
   process.umask(0o077);
+  if (process.argv[2] === "add") {
+    const { positionals, values } = parseArgs({
+      args: process.argv.slice(3),
+      allowPositionals: true,
+      options: {
+        help: { type: "boolean", short: "h" },
+        name: { type: "string" },
+        days: { type: "string" },
+        "token-env": { type: "string" },
+        public: { type: "boolean" },
+        "dry-run": { type: "boolean" },
+        scan: { type: "boolean" },
+      },
+    });
+    if (values.help) return console.log(usage);
+    if (positionals.length !== 1) throw Error(usage);
+    return add(positionals[0], values);
+  }
   const { positionals: args, values } = parseArgs({
     args: process.argv.slice(2),
     allowPositionals: true,
@@ -102,12 +173,7 @@ async function main() {
   }
   try {
     let report = db.latest();
-    if (command === "scan")
-      report = await db.exclusive(async () => {
-        const r = await collect(config);
-        db.save(r);
-        return r;
-      });
+    if (command === "scan") report = await db.exclusive(() => db.scan());
     if (command === "tick") {
       report = await tickIfIdle(db);
       if (!report) return;

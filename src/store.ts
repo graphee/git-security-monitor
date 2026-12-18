@@ -1,7 +1,9 @@
 import { Database, SQLiteError } from "bun:sqlite";
 import { join } from "node:path";
 import { directory, type Config, type Report } from "./policy";
-import { targets } from "./collect";
+import { collect, targets } from "./collect";
+import { connect, type Api } from "./github";
+import { managedConfig, refreshRepositories } from "./discovery";
 
 export class WorkspaceBusyError extends Error {
   constructor() {
@@ -38,7 +40,19 @@ export class Store {
     }
   }
   scope() {
-    return JSON.stringify(targets(this.config));
+    return JSON.stringify(targets(managedConfig(this.config)));
+  }
+  // The caller holds the workspace lock during discovery, collection and save.
+  async scan(run = collect, initialApi?: Api) {
+    if (this.readOnly) throw Error("Read-only workspace");
+    let api = initialApi;
+    if (this.config.github?.activeDays && !api) {
+      api = await connect(this.config.github);
+      this.config = await refreshRepositories(managedConfig(this.config), api);
+    }
+    const report = await run(this.config, { api });
+    this.save(report);
+    return report;
   }
   get(key: string) {
     const row = this.db
@@ -56,16 +70,17 @@ export class Store {
     if (row) return JSON.parse(row.report);
   }
   save(r: Report) {
+    const scope = this.scope();
     if (
       r.workspace !== this.config.workspace ||
       JSON.stringify(
         r.projects.map(({ name, origin }) => ({ name, origin })),
-      ) !== this.scope()
+      ) !== scope
     )
       throw Error("Scan scope mismatch");
     this.db.transaction(() => {
       this.db.run("INSERT INTO scans(scope,report) VALUES(?,?)", [
-        this.scope(),
+        scope,
         JSON.stringify(r),
       ]);
       this.db.run(

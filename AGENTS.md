@@ -23,7 +23,7 @@ bun test
 | --- | --- |
 | CLI arguments, help, exit codes | `src/cli.ts` |
 | Workspace paths, Zod schemas, shared types, severity rules | `src/policy.ts` |
-| Project selection, GitHub identity checks and Dependabot | `src/collect.ts`, `src/github.ts` |
+| Organization discovery, project selection, GitHub identity checks and Dependabot | `src/discovery.ts`, `src/collect.ts`, `src/github.ts` |
 | Manifest selection, Trivy, Node.js pins and NuGet advisories | `src/scan.ts`, `src/nuget.ts` |
 | SQLite history, project scope and job locking | `src/store.ts` |
 | Finding groups, weekly digest and agent prompts | `src/report.ts` |
@@ -54,7 +54,7 @@ Open [the local dashboard](http://127.0.0.1:8791/) on a trusted machine. Switch 
 
 ## Configure a workspace for a user
 
-Follow [the workspace guide](docs/workspaces.md) for persistent setups. Use `bun src/cli.ts init NAME DIRECTORY` for a local project. For GitHub, adapt [the GitHub example](examples/github.json) in a new workspace with the verified owner ID and authorized repository names. Leave email and Slack out until the user approves the destinations. Reference secrets by environment variable name.
+Follow [the workspace guide](docs/workspaces.md) for persistent setups. Use `bun src/cli.ts init NAME DIRECTORY` for a local project. For an entire GitHub organization, preview `bun src/cli.ts add https://github.com/example-org --dry-run` with the authorized URL. Omit `--dry-run` to create the workspace. Each scan refreshes the active list. For a fixed scope, adapt [the GitHub example](examples/github.json) in a new workspace with the verified owner ID and authorized repository names. Leave email and Slack out until the user approves the destinations. Reference secrets by environment variable name.
 
 Run `bun src/cli.ts check NAME` to validate configuration, then `bun src/cli.ts scan NAME` for an authorized first scan. Inspect coverage warnings even when there are no findings. Exit code 2 indicates gaps in a completed scan and 1 indicates a failure. Use `report NAME` to preview the digest locally. Only `serve` accepts multiple workspace names.
 
@@ -69,6 +69,6 @@ Run `bun src/cli.ts check NAME` to validate configuration, then `bun src/cli.ts 
 
 ## Verify changes
 
-Add regression tests in `test/gsm.test.ts` for changed behavior. For isolation changes, use two workspaces with identical project names and advisory IDs but different evidence. For UI changes, follow [DESIGN.md](DESIGN.md) and check desktop and mobile layouts in a browser.
+Add regression tests in `test/gsm.test.ts` or `test/discovery.test.ts` for changed behavior. For isolation changes, use two workspaces with identical project names and advisory IDs but different evidence. For UI changes, follow [DESIGN.md](DESIGN.md) and check desktop and mobile layouts in a browser.
 
 Run `bun run check`, `bun test`, and `git diff --check`. Review the final diff. Keep CLI help, [workspace instructions](docs/workspaces.md), and [sample configurations](examples/) aligned with behavior. Report what you tested and any remaining gaps.

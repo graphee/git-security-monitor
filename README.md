@@ -76,11 +76,30 @@ Open [127.0.0.1:8787](http://127.0.0.1:8787). The native dashboard listens on lo
 
 To [switch workspaces on one port](docs/workspaces.md#switch-workspaces-on-one-port), start the dashboard with the names of the workspaces you want to review, for example `bun src/cli.ts serve personal team`. Anyone with dashboard access can view every workspace you list.
 
+## Add a GitHub organization
+
+From the checkout, replace the example URL with an organization you’re authorized to monitor.
+
+```sh
+bun src/cli.ts add https://github.com/example-org
+```
+
+GSM creates the isolated workspace `example-org` and lists the repositories your account can see that received a push in the last 90 days. It skips forks and archived repositories. It uses your GitHub CLI login when available and otherwise discovers public repositories only.
+
+Use `--dry-run` to preview the list before creating anything, or `--scan` to run the first scan during setup. To scan the workspace created above and review the results, use the following commands.
+
+```sh
+bun src/cli.ts scan example-org
+bun src/cli.ts serve example-org
+```
+
+Each scan refreshes the list. For recurring scans, run `bun src/cli.ts worker example-org` in another terminal. [Discovery options](docs/workspaces.md#automatic-discovery) cover custom names, activity windows, and authentication.
+
 ## Monitor a team or client
 
 | Goal | How GSM handles it |
 | --- | --- |
-| [Select GitHub repositories](docs/workspaces.md#github-repositories) | Pin the owner ID and list the repositories to scan. Use a fine-grained token or a GitHub App for private projects. |
+| [Select GitHub repositories](docs/workspaces.md#github-repositories) | Discover active repositories or specify a fixed list for a verified owner. |
 | [Schedule scans](docs/workspaces.md#scan-schedule) | Set the interval and timezone for each workspace. The worker checks for due jobs every minute. |
 | [Send weekly email](docs/workspaces.md#weekly-email) | Review changes since the last successful email, coverage gaps and the top 20 findings per project. |
 | [Send critical Slack alerts](docs/workspaces.md#slack-alerts) | Receive new critical findings and matches in CISA’s Known Exploited Vulnerabilities catalog when a scan detects them. |
@@ -93,6 +112,7 @@ Run `bun link` from the checkout to expose `gsm` on your Bun binary path, or sub
 
 | Command | What it does |
 | --- | --- |
+| `gsm add ORG_URL [options]` | Create a workspace from a GitHub organization. See [discovery options](docs/workspaces.md#automatic-discovery). |
 | `gsm init NAME [DIR]` | Create a workspace for a local project. Defaults to the current directory and preserves existing configurations. |
 | `gsm check NAME` | Validate the configuration offline. |
 | `gsm scan NAME [--json]` | Scan now and save a snapshot without sending notifications. |
@@ -103,7 +123,7 @@ Run `bun link` from the checkout to expose `gsm` on your Bun binary path, or sub
 | `gsm worker NAME` | Run a tick at startup and check every minute. |
 | `gsm serve NAME [NAME ...] [--port 8787]` | Serve one or more existing workspaces in the read-only dashboard. |
 
-`scan` and `tick` exit with **2** for coverage gaps and **1** for command or delivery failures. Check warnings even when there are no findings.
+`add --scan`, `scan` and `tick` exit with **2** for coverage gaps and **1** for command or delivery failures. Check warnings even when there are no findings.
 
 ## What a scan covers
 

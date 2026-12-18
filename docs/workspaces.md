@@ -57,7 +57,37 @@ The bind-mounted data survives shutdown. Recreate services after changing config
 
 ## GitHub repositories
 
-Start with [examples/github.json](../examples/github.json) in a **new** workspace. Replace the sample values before starting the worker. Omit the `email` and `slack` sections until you have reviewed the results and confirmed the recipients.
+### Automatic discovery
+
+Use a GitHub.com organization URL. Preview the selection first if only some repositories are in scope. These commands illustrate a 30-day window and a custom workspace name.
+
+```sh
+gsm add https://github.com/example-org --name team --days 30 --dry-run
+gsm add https://github.com/example-org --name team --days 30 --scan
+```
+
+Run `bun src/cli.ts` in place of `gsm` from an unlinked checkout.
+
+| Option | Behavior |
+| --- | --- |
+| `--name NAME` | Defaults to the lowercase organization login. Existing workspace directories are protected. |
+| `--days N` | Include repositories pushed to in the last 1–3650 days. Defaults to 90 days. |
+| `--dry-run` | Show the selection without creating a workspace or scanning files. |
+| `--scan` | Run an initial scan after creation. Review coverage warnings. Use `gsm scan NAME` for retries. |
+| `--public` | Use anonymous public access and disable Dependabot checks. |
+| `--token-env VAR` | Read a token from the named environment variable during setup and future scans. Pass only the variable name. |
+
+By default, GSM uses the active `gh` login for github.com. If no login is available at setup it uses public access. The configuration records the authentication method and never stores the token. An authenticated workspace requires the same method for subsequent scans. For unattended deployments use a dedicated read-only token via `--token-env`. The Docker image does not include `gh`.
+
+GSM verifies the organization login and numeric ID, checks all visible pages and skips forks and archived repositories. A push to any branch can make a repository active. GSM scans the default branch. Visibility depends on the credentials used for each scan.
+
+**Automatic discovery includes newly active repositories.** While `github.activeDays` is set, GSM maintains `github.repositories` at each manual or scheduled scan. A failed discovery, owner mismatch or empty selection stops the scan and preserves the previous list. To keep a fixed selection, remove `github.activeDays`, edit `github.repositories`, and restart any running worker and dashboard.
+
+Creation alone starts no background processes and configures no notifications. Run `gsm worker team` for daily scans, or schedule `gsm tick team`. Add the name explicitly to the dashboard command, for example `gsm serve personal team`. Only share that dashboard with viewers authorized for both workspaces.
+
+### Fixed repository list
+
+For a limited project selection or a GitHub App installation, keep an explicit list. Start with [examples/github.json](../examples/github.json) in a **new** workspace. Replace the sample values before starting the worker. Omit the `email` and `slack` sections until you have reviewed the results and confirmed the recipients.
 
 - Set `workspace` to the directory name. Set `github.owner` to the account login and use `gh api users/OWNER --jq .id` to look up `github.ownerId`.
 - List exact repository names in `github.repositories`. Include only projects you are authorized to monitor. GSM checks the owner ID, login and repository name before reading files. Archived or mismatched repositories produce coverage gaps.
