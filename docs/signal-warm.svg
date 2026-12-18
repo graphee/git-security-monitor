@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 300 260" preserveAspectRatio="none">
+  <linearGradient id="color">
+    <stop stop-color="#fa5869"/>
+    <stop offset=".45" stop-color="#ff8b38"/>
+    <stop offset="1" stop-color="#f5c52e" stop-opacity=".45"/>
+  </linearGradient>
+  <path fill="none" stroke="url(#color)" stroke-width="5.6" stroke-linecap="round"
+    d="M2 111v38 M12 99v62 M22 83v94 M32 101v58 M42 108v44 M52 93v74 M62 68v124 M72 36.5v187 M82 17v226 M92 42v176 M102 74v112 M112 96v68 M122 87v86 M132 65.5v129 M142 50v160 M152 70.5v119 M162 95v70 M172 109v42 M182 120.5v19 M192 114v32 M202 102.5v55 M212 90v80 M222 101.5v57 M232 111v38 M242 119.5v21 M252 122.5v15 M262 126v8 M272 124.5v11 M282 126.5v7 M292 127.5v5"/>
+</svg>

@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="32" height="32" viewBox="0 0 32 32" role="img" aria-label="GSM Critical">
+  <rect x="1" y="21" width="6" height="8" rx="3" fill="#47dbaa"/>
+  <rect x="9" y="15" width="6" height="14" rx="3" fill="#ffda54"/>
+  <rect x="17" y="9" width="6" height="20" rx="3" fill="#ff963c"/>
+  <path fill="#ff5765" d="M24.8 6.2a3.2 3.2 0 0 1 6.4 0L30 19.3a2 2 0 0 1-4 0Z"/><circle cx="28" cy="26" r="3" fill="#ff5765"/>
+</svg>

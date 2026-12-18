@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>GSM — Git Security Monitor</title>
+    <meta
+      name="description"
+      content="Run dependency scans locally across GitHub accounts and organizations. Review findings per client and copy focused fix prompts for your coding agent. Free and open source."
+    />
+    <meta name="theme-color" content="#f6faf8" />
+    <meta name="referrer" content="no-referrer" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
+    <meta property="og:title" content="GSM — Git Security Monitor" />
+    <meta
+      property="og:description"
+      content="Try a sample dashboard, filter vulnerabilities and turn findings into a fix request. Run GSM on your own machine with Docker."
+    />
+    <meta
+      property="og:image"
+      content="https://raw.githubusercontent.com/graphee/git-security-monitor/v0.2.0/docs/dashboard.png"
+    />
+    <meta
+      property="og:image:alt"
+      content="GSM demo workspace showing a critical dependency finding"
+    />
+    <link rel="icon" href="gsm.svg" type="image/svg+xml" />
+    <link
+      rel="preload"
+      href="geist.woff2"
+      as="font"
+      type="font/woff2"
+      crossorigin
+    />
+    <link rel="stylesheet" href="site.css" />
+    <script defer src="demo.js"></script>
+  </head>
+  <body>
+    <svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+      <symbol id="github" viewBox="0 0 24 24">
+        <path
+          fill="currentColor"
+          stroke="none"
+          d="M12 .7a11.6 11.6 0 0 0-3.66 22.61c.58.1.79-.25.79-.56v-2.16c-3.23.7-3.91-1.37-3.91-1.37-.52-1.35-1.29-1.7-1.29-1.7-1.05-.72.08-.71.08-.71 1.16.08 1.78 1.2 1.78 1.2 1.03 1.78 2.71 1.27 3.37.98.11-.75.41-1.27.74-1.56-2.58-.29-5.29-1.29-5.29-5.73 0-1.27.45-2.3 1.19-3.11-.12-.29-.52-1.47.11-3.07 0 0 .98-.31 3.19 1.19a11 11 0 0 1 5.81 0c2.21-1.5 3.18-1.19 3.18-1.19.64 1.6.24 2.78.12 3.07.74.81 1.19 1.84 1.19 3.11 0 4.45-2.72 5.43-5.31 5.72.42.37.79 1.07.79 2.15v3.18c0 .31.21.67.8.56A11.6 11.6 0 0 0 12 .7Z"
+        />
+      </symbol>
+      <symbol id="down" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6" /></symbol>
+      <symbol id="arrow" viewBox="0 0 24 24">
+        <path d="M4 12h16m-7-7 7 7-7 7" />
+      </symbol>
+      <symbol id="external" viewBox="0 0 24 24">
+        <path d="M6 18 18 6M7 6h11v11" />
+      </symbol>
+      <symbol id="terminal" viewBox="0 0 24 24">
+        <path d="m4 6 6 6-6 6m9 0h7" />
+      </symbol>
+      <symbol id="copy" viewBox="0 0 24 24">
+        <rect x="8" y="8" width="12" height="13" rx="2" />
+        <path d="M15 5V4a1 1 0 0 0-1-1H5a2 2 0 0 0-2 2v10a1 1 0 0 0 1 1h1" />
+      </symbol>
+      <symbol id="search" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="7" />
+        <path d="m16 16 5 5" />
+      </symbol>
+      <symbol id="layers" viewBox="0 0 24 24">
+        <path d="m2 7 10-5 10 5-10 5ZM2 12l10 5 10-5M2 17l10 5 10-5" />
+      </symbol>
+      <symbol id="download" viewBox="0 0 24 24">
+        <path d="M12 3v12m-5-5 5 5 5-5M4 15v5h16v-5" />
+      </symbol>
+    </svg>
+    <a class="skip" href="#demo">Skip to interactive demo</a>
+    <header class="wrap">
+      <a class="brand" href="./"
+        ><img src="gsm-logo-light.svg" alt="GSM" width="123" height="32" /><span
+          >Git Security Monitor</span
+        ></a
+      >
+      <nav aria-label="Main">
+        <a href="#demo">Live demo</a>
+        <a href="#privacy">Privacy</a>
+        <a
+          href="https://github.com/graphee/git-security-monitor/blob/main/docs/workspaces.md"
+          >Docs <svg><use href="#external" /></svg
+        ></a>
+        <a href="https://github.com/graphee/git-security-monitor" class="repo"
+          ><svg><use href="#github" /></svg>GitHub</a
+        >
+      </nav>
+    </header>
+    <main>
+      <section class="intro">
+        <h1>Know what to <em>patch first.</em></h1>
+        <p>
+          Scan dependencies across GitHub accounts and organizations. Keep each
+          client’s findings separate and turn them into fix prompts for your
+          coding agent.
+        </p>
+        <div class="actions">
+          <a class="button" href="#install"
+            ><svg><use href="#terminal" /></svg>Run locally</a
+          >
+          <a
+            class="button secondary"
+            href="https://github.com/graphee/git-security-monitor"
+            ><svg><use href="#github" /></svg>View on GitHub</a
+          >
+        </div>
+      </section>
+      <section id="demo" class="wrap" aria-label="Interactive sample dashboard">
+        <noscript
+          >Enable JavaScript for the sample dashboard or
+          <a href="walkthrough.gif">watch the walkthrough</a>.</noscript
+        >
+        <div id="app" hidden>
+          <div class="bar">
+            <div class="demo-label">
+              <img src="gsm.svg" width="25" height="25" alt="" />Interactive
+              demo
+            </div>
+            <label class="workspace"
+              ><span>Workspace</span
+              ><span class="select"
+                ><svg><use href="#layers" /></svg
+                ><select id="workspace" aria-label="Sample workspace">
+                  <option>demo-store</option>
+                  <option>demo</option></select
+                ><svg><use href="#down" /></svg></span
+            ></label>
+          </div>
+          <div class="toolbar">
+            <h2>
+              Findings
+              <output id="count" aria-label="Matching findings"></output>
+            </h2>
+            <label class="search"
+              ><svg><use href="#search" /></svg
+              ><input
+                id="query"
+                type="search"
+                placeholder="Search advisory or package"
+                aria-label="Search advisory or package"
+            /></label>
+            <label class="select"
+              ><select id="project" aria-label="Filter by project"></select
+              ><svg><use href="#down" /></svg
+            ></label>
+            <label class="select"
+              ><select id="severity" aria-label="Filter by severity">
+                <option value="">All severities</option>
+                <option>Critical</option>
+                <option>High</option>
+                <option>Medium</option>
+                <option>Low</option></select
+              ><svg><use href="#down" /></svg
+            ></label>
+          </div>
+          <div class="review">
+            <section aria-label="Filtered findings" id="results"></section>
+            <aside id="detail" aria-label="Selected finding" tabindex="-1">
+              <div class="row">
+                <span id="level"></span><span id="repo"></span>
+              </div>
+              <h3 id="title"></h3>
+              <a id="advisory" target="_blank" rel="noopener noreferrer"
+                >Open advisory <svg><use href="#external" /></svg
+              ></a>
+              <div id="patch"></div>
+              <div class="row">
+                <label for="prompt">Agent prompt</label
+                ><button id="group" type="button"></button>
+              </div>
+              <textarea id="prompt" readonly spellcheck="false"></textarea>
+              <div class="row">
+                <button class="button" data-copy="prompt">
+                  <svg><use href="#copy" /></svg><span>Copy prompt</span>
+                </button>
+                <a class="back" href="#demo">Back to findings</a>
+              </div>
+            </aside>
+          </div>
+        </div>
+        <div class="caption">
+          <span
+            >Sample data only. Try switching workspaces or selecting a
+            finding.</span
+          ><a href="walkthrough.gif"
+            >Watch the 18s walkthrough <svg><use href="#external" /></svg
+          ></a>
+        </div>
+      </section>
+      <section class="wrap setup" id="install">
+        <div>
+          <h2>Run GSM locally.</h2>
+          <p>
+            Explore four sample projects with Docker Compose, or use the CLI to
+            scan your own repositories. GSM is free and open source under Apache
+            2.0.
+          </p>
+          <a
+            class="link"
+            href="https://github.com/graphee/git-security-monitor/releases/download/v0.2.0/gsm-demo-0.2.0.zip"
+            ><svg><use href="#download" /></svg>Download the Docker demo
+            <span>v0.2.0</span></a
+          >
+        </div>
+        <div class="instructions">
+          <div class="modes" aria-label="Setup instructions" role="group">
+            <button aria-pressed="true" data-mode="docker">Docker demo</button>
+            <button aria-pressed="false" data-mode="cli">Native CLI</button>
+            <button data-copy="commands" aria-label="Copy setup commands">
+              <svg><use href="#copy" /></svg><span>Copy</span>
+            </button>
+          </div>
+          <pre id="commands" tabindex="0">
+git clone https://github.com/graphee/git-security-monitor.git
+cd git-security-monitor
+docker compose -f compose.demo.yaml up --build</pre
+          >
+          <p id="docker">
+            With the ZIP, run just the last command inside the extracted folder.
+            Open <code>127.0.0.1:8788</code> and sign in as
+            <code>gsm</code> with the printed password. No GitHub login needed.
+          </p>
+          <p id="cli" hidden>
+            Install Bun and Trivy, then replace <code>example-org</code> with
+            your organization. For your own repositories, sign in with GitHub
+            CLI and
+            <a
+              href="https://github.com/graphee/git-security-monitor#monitor-your-personal-github-account"
+              >use the personal account option</a
+            >.
+          </p>
+        </div>
+      </section>
+      <section id="privacy" class="wrap">
+        <h2>What stays local?</h2>
+        <div>
+          <details open>
+            <summary>Where does the scan run?</summary>
+            <p>
+              GSM reads selected dependency and runtime files from disk or
+              GitHub. Trivy checks them on your machine. GSM removes temporary
+              manifest copies and saves findings in a separate SQLite database
+              for each workspace.
+            </p>
+          </details>
+          <details>
+            <summary>What connects to the internet?</summary>
+            <p>
+              GitHub discovery, advisory feeds and vulnerability database
+              updates use the network. Trivy telemetry and version checks are
+              off. GSM never sends your files to a scanning service or your
+              prompts to an AI service.
+            </p>
+          </details>
+          <details>
+            <summary>Can I keep clients separate?</summary>
+            <p>
+              Each workspace has its own history, scan schedule, weekly email
+              recipients and Slack alerts for new critical or known exploited
+              vulnerabilities. Everyone with dashboard access can see all
+              workspaces it serves. Use separate deployments for different
+              audiences.
+            </p>
+          </details>
+          <details>
+            <summary>Does GSM fix my code?</summary>
+            <p>
+              GSM prepares a prompt you can review and give to a coding agent.
+              It never edits your code or opens pull requests. Check whether
+              each advisory applies, test the change and rescan.
+            </p>
+          </details>
+          <a
+            href="https://github.com/graphee/git-security-monitor#privacy--data-flow"
+            class="link"
+            >See the full data flow <svg><use href="#arrow" /></svg
+          ></a>
+        </div>
+      </section>
+    </main>
+    <footer class="wrap">
+      <img src="gsm-logo-light.svg" alt="GSM" width="95" height="25" />
+      <span>By <a href="https://graphee.co/">Graphee</a></span>
+      <a href="https://github.com/graphee/git-security-monitor/releases/latest"
+        >Releases</a
+      ><a
+        href="https://github.com/graphee/git-security-monitor/blob/main/SECURITY.md"
+        >Security</a
+      ><a
+        href="https://github.com/graphee/git-security-monitor/blob/main/LICENSE"
+        >Apache 2.0</a
+      >
+    </footer>
+    <div role="status" id="notice"></div>
+  </body>
+</html>
