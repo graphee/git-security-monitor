@@ -22,7 +22,9 @@ GSM is a self-hosted security monitor for developers who maintain several projec
 
 Run a one-off check in the terminal or leave a worker running. Each **workspace** has its own SQLite history, scan schedule, weekly email recipients and Slack destination. You can monitor your own projects and a client’s repositories without putting their findings in the same report.
 
-![GSM showing five findings for the example project, with the selected advisory, affected package and patched version](docs/dashboard.png)
+![Workspace selector set to demo-store, with five findings across three projects and a critical PyYAML advisory selected](docs/dashboard.png)
+
+Use the **Workspace** menu in the top right to [switch between workspaces on one port](docs/workspaces.md#switch-workspaces-on-one-port). The screenshots show two sample workspaces, `demo-store` and `demo`. The quick start runs `demo` alone, so it shows the workspace name without a menu.
 
 ## Quick start
 
@@ -46,7 +48,7 @@ To stop, press **Ctrl+C** and run `docker compose -f compose.demo.yaml down`. Th
 
 One dependency can trigger several advisories. In the demo, select **example**, filter by **Medium**, then click **Group prompts**. The number on the button tells you how many findings will be included.
 
-![GSM grouping four medium-severity findings into one prompt for the example project](docs/grouped-prompt.png)
+![Workspace selector set to demo, with four medium-severity findings grouped into one agent prompt for the example project](docs/grouped-prompt.png)
 
 Review the preview and click **Copy grouped prompt**. Paste it into your coding agent to ask for a compatible upgrade, tests and a rescan. The prompt includes the evidence for each selected advisory and stays within one project. GSM never calls an AI service or changes your code.
 
