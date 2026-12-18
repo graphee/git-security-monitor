@@ -24,7 +24,8 @@ const usage = `GSM · Git Security Monitor
 
 Add options:
   --name NAME          Workspace name (defaults to the lowercase organization)
-  --days N             Last push within N days (default 90, skips forks and archives)
+  --days N             Last push within N days (default 90, skips archives)
+  --include-forks      Include active forks for this workspace only
   --dry-run            Preview the repository list without writing anything
   --scan               Run the first scan immediately
   --token-env VAR      Read a GitHub token from this variable
@@ -85,6 +86,7 @@ async function main() {
         help: { type: "boolean", short: "h" },
         name: { type: "string" },
         days: { type: "string" },
+        "include-forks": { type: "boolean" },
         "token-env": { type: "string" },
         public: { type: "boolean" },
         "dry-run": { type: "boolean" },

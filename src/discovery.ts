@@ -32,8 +32,15 @@ export async function discover(
   api: Api,
   login: string,
   days: number,
-  expectedId?: number,
-  now = Date.now(),
+  {
+    expectedId,
+    now = Date.now(),
+    includeForks = false,
+  }: {
+    expectedId?: number;
+    now?: number;
+    includeForks?: boolean;
+  } = {},
 ) {
   const org = await api("/orgs/" + login);
   if (
@@ -62,7 +69,12 @@ export async function discover(
     )
       throw Error("Unexpected repository in GitHub inventory");
     seen.add(repo.name.toLowerCase());
-    if (repo.archived || repo.fork || repo.pushed_at === null) continue;
+    if (
+      repo.archived ||
+      (repo.fork && !includeForks) ||
+      repo.pushed_at === null
+    )
+      continue;
     if (
       typeof repo.pushed_at !== "string" ||
       !Number.isFinite(Date.parse(repo.pushed_at))
@@ -72,7 +84,13 @@ export async function discover(
   }
   if (!repositories.length)
     throw Error(
-      "No active repositories visible. Check GitHub access or increase the activity window.",
+      "No active repositories visible. Check GitHub access or increase the activity window." +
+        (!includeForks &&
+        repos.some(
+          (r) => r.fork && !r.archived && Date.parse(r.pushed_at) >= cutoff,
+        )
+          ? " Active forks were skipped. Use --include-forks to include them."
+          : ""),
     );
   return {
     owner: org.login as string,
@@ -85,6 +103,7 @@ export async function discover(
 export type AddOptions = {
   name?: string;
   days?: string;
+  "include-forks"?: boolean;
   public?: boolean;
   "token-env"?: string;
   "dry-run"?: boolean;
@@ -106,13 +125,17 @@ export async function planWorkspace(url: string, options: AddOptions) {
   const token = key ? required(key) : options.public ? undefined : cliToken();
   const auth = key ? { tokenEnv: key } : token ? { gh: true } : undefined;
   const api = githubApi(token);
-  const { visible, ...inventory } = await discover(api, login, days);
+  const includeForks = options["include-forks"];
+  const { visible, ...inventory } = await discover(api, login, days, {
+    includeForks,
+  });
   const config = settings.parse({
     workspace,
     schedule: defaultSchedule,
     github: {
       ...inventory,
       activeDays: days,
+      ...(includeForks ? { includeForks } : {}),
       ...(auth ? { auth } : {}),
       dependabot: !!auth,
     },
@@ -150,7 +173,7 @@ export async function refreshRepositories(current: Config, api: Api) {
     api,
     github.owner,
     github.activeDays,
-    github.ownerId,
+    { expectedId: github.ownerId, includeForks: github.includeForks },
   );
   const next = settings.parse({
     ...current,

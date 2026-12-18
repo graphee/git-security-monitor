@@ -84,7 +84,7 @@ From the checkout, replace the example URL with an organization you’re authori
 bun src/cli.ts add https://github.com/example-org
 ```
 
-GSM creates the isolated workspace `example-org` and lists the repositories your account can see that received a push in the last 90 days. It skips forks and archived repositories. It uses your GitHub CLI login when available and otherwise discovers public repositories only.
+GSM creates the isolated workspace `example-org` and lists the repositories your account can see that received a push in the last 90 days. It skips archived repositories and excludes forks by default. Add `--include-forks` to monitor active forks in this workspace. It uses your GitHub CLI login when available and otherwise discovers public repositories only.
 
 Use `--dry-run` to preview the list before creating anything, or `--scan` to run the first scan during setup. To scan the workspace created above and review the results, use the following commands.
 

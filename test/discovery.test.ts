@@ -76,8 +76,7 @@ test("collects every page, includes the cutoff, and excludes forks, archives and
     },
     "example-org",
     90,
-    org.id,
-    now,
+    { expectedId: org.id, now },
   );
   expect(paths).toEqual([
     "/orgs/example-org",
@@ -99,7 +98,7 @@ test("rejects account mismatches and invalid or empty inventories", async () => 
     { ...org, login: "unrelated" },
   ]) {
     await expect(
-      discover(async () => entry, org.login, 90, org.id, now),
+      discover(async () => entry, org.login, 90, { expectedId: org.id, now }),
     ).rejects.toThrow("identity");
   }
   for (const rows of [
@@ -115,8 +114,7 @@ test("rejects account mismatches and invalid or empty inventories", async () => 
         async (path) => (path.includes("/repos?") ? rows : org),
         org.login,
         90,
-        org.id,
-        now,
+        { expectedId: org.id, now },
       ),
     ).rejects.toThrow();
   }
@@ -167,7 +165,7 @@ function cli(...args: string[]) {
       const path=String(url).replace("https://api.github.com","");
       const org=${JSON.stringify(org)};
       const name=process.env.MOCK_REPO || "api";
-      const r={owner:org,name,archived:false,fork:false,pushed_at:new Date().toISOString(),default_branch:"main"};
+      const r={owner:org,name,archived:false,fork:!!process.env.MOCK_FORK,pushed_at:new Date().toISOString(),default_branch:"main"};
       if(path==="/orgs/Example-Org")return Response.json(org);
       if(path.startsWith("/orgs/Example-Org/repos?"))return Response.json([r]);
       if(path==="/repos/Example-Org/"+name)return Response.json(r);
@@ -191,6 +189,7 @@ function cli(...args: string[]) {
         GSM_HOME: home,
         PATH: home,
         DEMO_TOKEN: "fake-value",
+        MOCK_FORK: existsSync(join(home, "fork-only")) ? "yes" : "",
         MOCK_PUBLIC: args.includes("--public") ? "yes" : "",
         MOCK_REPO: args[0] === "tick" ? "new-api" : "api",
       },
@@ -282,4 +281,38 @@ test("a URL alone uses gh when signed in and never silently downgrades on refres
   rmSync(gh);
   expect(cli("scan", "example-org").exitCode).toBe(1);
   expect(load("example-org")).toEqual(config);
+});
+
+test("fork discovery is opt-in per workspace and persists across scheduled scans", () => {
+  writeFileSync(join(home, "fork-only"), "");
+  const add = ["add", url, "--token-env", "DEMO_TOKEN"];
+  const preview = cli(...add, "--dry-run");
+  expect(preview.exitCode).toBe(1);
+  expect(preview.stderr.toString()).toContain("--include-forks");
+  expect(cli(...add, "--include-forks").exitCode).toBe(0);
+  expect(load("example-org").github?.includeForks).toBe(true);
+  expect(load("example-org").github?.repositories).toEqual(["api"]);
+  expect(cli("tick", "example-org").exitCode).toBe(2); // Fixture has no lockfiles.
+  expect(load("example-org").github?.repositories).toEqual(["new-api"]);
+  expect(cli(...add, "--name", "other").exitCode).toBe(1);
+  expect(existsSync(directory("other"))).toBe(false);
+});
+
+test("including forks still checks the owner, archives and activity window", async () => {
+  const options = { expectedId: org.id, now, includeForks: true };
+  const rows = [
+    { ...repo("recent"), fork: true },
+    { ...repo("old", 91), fork: true },
+    { ...repo("archive"), fork: true, archived: true },
+    repo("regular"),
+  ];
+  const api = async (path: string) => (path.includes("/repos?") ? rows : org);
+  expect((await discover(api, org.login, 90, options)).repositories).toEqual([
+    "recent",
+    "regular",
+  ]);
+  rows[0].owner = { ...org, id: 456 };
+  await expect(discover(api, org.login, 90, options)).rejects.toThrow(
+    "Unexpected repository",
+  );
 });

@@ -72,6 +72,7 @@ Run `bun src/cli.ts` in place of `gsm` from an unlinked checkout.
 | --- | --- |
 | `--name NAME` | Defaults to the lowercase organization login. Existing workspace directories are protected. |
 | `--days N` | Include repositories pushed to in the last 1–3650 days. Defaults to 90 days. |
+| `--include-forks` | Include active forks in this workspace during setup and future scans. Archived repositories remain excluded. |
 | `--dry-run` | Show the selection without creating a workspace or scanning files. |
 | `--scan` | Run an initial scan after creation. Review coverage warnings. Use `gsm scan NAME` for retries. |
 | `--public` | Use anonymous public access and disable Dependabot checks. |
@@ -79,7 +80,7 @@ Run `bun src/cli.ts` in place of `gsm` from an unlinked checkout.
 
 By default, GSM uses the active `gh` login for github.com. If no login is available at setup it uses public access. The configuration records the authentication method and never stores the token. An authenticated workspace requires the same method for subsequent scans. For unattended deployments use a dedicated read-only token via `--token-env`. The Docker image does not include `gh`.
 
-GSM verifies the organization login and numeric ID, checks all visible pages and skips forks and archived repositories. A push to any branch can make a repository active. GSM scans the default branch. Visibility depends on the credentials used for each scan.
+GSM verifies the organization login and numeric ID, checks all visible pages and skips archived repositories. Discovery skips forks unless `github.includeForks` is true in that workspace. Only the organization’s copy of a fork is scanned. A push to any branch can make a repository active. GSM scans the default branch. Visibility depends on the credentials used for each scan.
 
 **Automatic discovery includes newly active repositories.** While `github.activeDays` is set, GSM maintains `github.repositories` at each manual or scheduled scan. A failed discovery, owner mismatch or empty selection stops the scan and preserves the previous list. To keep a fixed selection, remove `github.activeDays`, edit `github.repositories`, and restart any running worker and dashboard.
 
