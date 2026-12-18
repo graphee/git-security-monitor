@@ -151,8 +151,38 @@ The first tick at or after the configured hour on the selected weekday in the ch
 
 ## Slack alerts
 
-Use a private Slack incoming webhook per workspace. Set `slack.webhookEnv` to the variable name that holds the URL. The first tick may send a summary of existing urgent matches. Subsequent scans alert on newly detected critical findings and known exploitation matches.
+Choose a private channel for each workspace. GSM alerts on new critical findings and matches in CISA’s Known Exploited Vulnerabilities (KEV) catalog. A critical KEV counts once, under KEV. The first scheduled check can include existing urgent findings. Later checks suppress repeats by repository and advisory ID until a complete scan observes resolution.
 
-Delivery latency depends on the scan interval. Failed sends retry independently of email. GSM suppresses repeats by project and advisory ID until a complete scan observes resolution.
+### Threaded alerts with a Slack bot
+
+GSM posts one summary in the channel and one reply per affected repository in the same thread. Each reply lists linked advisory IDs, affected packages and available fixes. For example, a channel might see the following summary.
+
+> **GSM · team**<br>
+> 3 new urgent findings across 2 repositories<br>
+> 1 with known exploitation (KEV) · 2 other critical
+
+The thread would contain two replies, one for each repository. If delivery stops partway through, the next check resumes outstanding replies in the original thread for the same destination.
+
+1. Open your app in [Slack Apps](https://api.slack.com/apps). Under **OAuth & Permissions**, add the `chat:write` bot scope. Install or reinstall the app in the intended Slack workspace. GSM uses [chat.postMessage](https://docs.slack.dev/reference/methods/chat.postMessage/) and needs no channel history permission.
+2. Invite the app to the private channel. Copy the channel ID from the channel details.
+3. Put the **Bot User OAuth Token** (`xoxb-…`) in a workspace-specific environment variable available to the worker or scheduled job, such as `DEMO_SLACK_BOT_TOKEN`. Keep the token out of configuration files committed to Git.
+4. Set the top-level `slack` property in the workspace’s `config.json` as shown below. Replace the sample channel ID. When switching from a webhook, replace the whole `slack` object.
+
+```json
+{
+  "slack": {
+    "botTokenEnv": "DEMO_SLACK_BOT_TOKEN",
+    "channelId": "C0123456789"
+  }
+}
+```
+
+Run `gsm check team` with your workspace name to validate the configuration. This checks the file locally without testing Slack access. Restart any running worker and dashboard after changing the configuration. Switching delivery methods preserves alert history, so previously delivered findings stay quiet.
+
+### Single message with an incoming webhook
+
+Keep `"slack": { "webhookEnv": "DEMO_SLACK_URL" }` to receive one message with a summary and findings grouped by repository. Set the named variable to the private webhook URL. [Incoming webhooks](https://docs.slack.dev/messaging/sending-messages-using-incoming-webhooks/) do not return the parent timestamp GSM needs for replies.
+
+Both modes send only from `worker` or `tick`. Delivery latency depends on the scan and check intervals. Failed sends retry independently of email. Large alerts may be shortened with a command to view the complete findings locally.
 
 Read the [security policy](../SECURITY.md) before sharing reports or enabling remote access.

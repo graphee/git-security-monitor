@@ -1,6 +1,7 @@
+import { notifySlack, slack } from "./slack";
 import nodemailer from "nodemailer";
-import { type Config, type Report, required, urgent } from "./policy";
-import { issues, label, digest, findingKeys } from "./report";
+import { type Config, type Report, required } from "./policy";
+import { digest, findingKeys } from "./report";
 import { type Store, WorkspaceBusyError } from "./store";
 import { collect } from "./collect";
 
@@ -57,67 +58,13 @@ export async function email(
   });
   if (info.rejected.length) throw Error("SMTP rejected recipients");
 }
-export async function slack(
-  c: NonNullable<Config["slack"]>,
-  text: string,
-  post = fetch,
-) {
-  const url = new URL(required(c.webhookEnv));
-  if (
-    url.origin !== "https://hooks.slack.com" ||
-    !url.pathname.startsWith("/services/")
-  )
-    throw Error("Invalid Slack endpoint");
-  const res = await post(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      blocks: [{ type: "section", text: { type: "plain_text", text } }],
-      unfurl_links: false,
-      unfurl_media: false,
-    }),
-    signal: AbortSignal.timeout(15000),
-    redirect: "error",
-  });
-  if (!res.ok || (await res.text()).trim() !== "ok")
-    throw Error("Slack rejected notification");
-}
 export const services = { email, slack, collect };
 export async function notify(db: Store, r: Report, now: Date, io = services) {
   const c = db.config,
     failed: string[] = [];
   if (c.slack)
     try {
-      const seen = new Set<string>(JSON.parse(db.get("urgent") ?? "[]"));
-      const current = new Set<string>(),
-        lines: string[] = [];
-      for (const g of issues(r)) {
-        if (!urgent(g[0])) continue;
-        const key = JSON.stringify([g[0].repo, g[0].id]);
-        current.add(key);
-        if (!seen.has(key)) lines.push(label(g) + "\n" + g[0].link);
-      }
-      if (lines.length) {
-        const text =
-          "GSM / " +
-          c.workspace +
-          " · " +
-          lines.length +
-          " new urgent findings\n" +
-          lines.join("\n");
-        await io.slack(
-          c.slack,
-          text.length < 2900
-            ? text
-            : text.slice(0, 2750) + "…\nFull list: gsm findings " + c.workspace,
-        );
-      }
-      // Incomplete scans cannot establish resolution.
-      for (const k of seen) {
-        const p = r.projects.find((p) => p.name === JSON.parse(k)[0]);
-        if (p && (p.gaps.length || r.gaps.length)) current.add(k);
-      }
-      db.put("urgent", JSON.stringify([...current]));
+      await notifySlack(db, r, io.slack);
     } catch {
       failed.push("Slack");
     }

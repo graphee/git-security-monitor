@@ -27,7 +27,7 @@ bun test
 | Manifest selection, Trivy, Node.js pins and NuGet advisories | `src/scan.ts`, `src/nuget.ts` |
 | SQLite history, project scope and job locking | `src/store.ts` |
 | Finding groups, weekly digest and agent prompts | `src/report.ts` |
-| Scheduling, delivery retries and alert deduplication | `src/notify.ts` |
+| Scheduling, delivery retries and alert deduplication | `src/notify.ts`, `src/slack.ts` |
 | HTTP routes, dashboard markup, styles and browser behavior | `src/web.ts`, `src/index.html`, `src/dashboard.css`, `src/dashboard.js` |
 
 ## Exercise the dashboard safely

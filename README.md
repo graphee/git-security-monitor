@@ -170,7 +170,7 @@ Personal discovery includes accessible private repositories you own. It excludes
 | [Select GitHub repositories](docs/workspaces.md#github-repositories) | Discover active repositories or specify a fixed list for a verified owner. |
 | [Schedule scans](docs/workspaces.md#scan-schedule) | Set the interval and timezone for each workspace. The worker checks for due jobs every minute. |
 | [Send weekly email](docs/workspaces.md#weekly-email) | Review changes since the last successful email, coverage gaps and the top 20 findings per project. |
-| [Send critical Slack alerts](docs/workspaces.md#slack-alerts) | Receive new critical findings and matches in CISA’s Known Exploited Vulnerabilities catalog when a scan detects them. |
+| [Send critical Slack alerts](docs/workspaces.md#slack-alerts) | Get a summary of new critical and known exploited vulnerabilities with one thread reply per repository, or a single grouped webhook message. |
 
 For client work, use separate credentials, storage and deployments. Review the [configuration example](examples/github.json) before enabling delivery.
 

@@ -18,5 +18,8 @@
     "from": "monitor@example.org",
     "to": ["security@example.org"]
   },
-  "slack": { "webhookEnv": "DEMO_SLACK_URL" }
+  "slack": {
+    "botTokenEnv": "DEMO_SLACK_BOT_TOKEN",
+    "channelId": "C0123456789"
+  }
 }

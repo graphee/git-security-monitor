@@ -10,6 +10,7 @@ import {
 import { join } from "node:path";
 import { tmpdir } from "node:os";
 import { Store } from "../src/store";
+import { slack } from "../src/slack";
 import { dashboard, scanWorkspace } from "../src/web";
 import { collect, local, targets } from "../src/collect";
 import {
@@ -21,14 +22,7 @@ import {
   load,
 } from "../src/policy";
 import { verifyRepo } from "../src/github";
-import {
-  weeklySlot,
-  tick,
-  tickIfIdle,
-  services,
-  slack,
-  email,
-} from "../src/notify";
+import { weeklySlot, tick, tickIfIdle, services, email } from "../src/notify";
 import { prompt, groupedPrompt, digest, issues } from "../src/report";
 import { nodeFindings, nodePins } from "../src/scan";
 import { within } from "../src/nuget";
@@ -85,6 +79,7 @@ afterEach(() => {
   if (previous === undefined) delete process.env.GSM_HOME;
   else process.env.GSM_HOME = previous;
   delete process.env.GSM_TEST_HOOK;
+  delete process.env.GSM_TEST_SLACK_BOT;
   delete process.env.GSM_TEST_SMTP;
   rmSync(home, { recursive: true, force: true });
 });
@@ -347,14 +342,20 @@ test("migration respects active legacy leases and removes expired ones", async (
 });
 test("Slack requires trusted host and sends plain text", async () => {
   process.env.GSM_TEST_HOOK = "https://invalid.example/services/xyz";
-  await expect(slack(c.slack!, "test")).rejects.toThrow("Invalid");
+  const message = {
+    text: "test",
+    blocks: [
+      { type: "section", text: { type: "plain_text", text: "<!channel>" } },
+    ],
+  };
+  await expect(slack(c.slack!, message)).rejects.toThrow("Invalid");
   process.env.GSM_TEST_HOOK = "https://hooks.slack.com/services/fixture";
   let body: any;
   const mock = async (_: unknown, options: any) => {
     body = JSON.parse(options.body);
     return new Response("ok");
   };
-  await slack(c.slack!, "<!channel>", mock as unknown as typeof fetch);
+  await slack(c.slack!, message, mock as unknown as typeof fetch);
   expect(body.blocks[0].text.type).toBe("plain_text");
 });
 test("SMTP sends a complete report to a loopback-only receiver", async () => {
@@ -684,4 +685,249 @@ test("manual scans honor the worker lock and update a read-only view without not
   } finally {
     view.db.close();
   }
+});
+
+const bot = { botTokenEnv: "GSM_TEST_SLACK_BOT", channelId: "C0123456789" };
+function slackFixture() {
+  c.slack = bot;
+  c.email = undefined;
+  process.env.GSM_TEST_SLACK_BOT = "xoxb-fake";
+  c.local.push({ name: "shop", path: home });
+  const first = r.projects[0].findings[0];
+  const second = {
+    ...first,
+    id: "CVE-2026-2345",
+    kev: true,
+    severity: "low",
+    package: "<!channel> dep@2",
+    link: "javascript:fake",
+  };
+  r.projects[0].findings.push(
+    second,
+    { ...first },
+    { ...first, id: "quiet", severity: "high" },
+  );
+  r.projects.push({
+    ...targets(c)[1],
+    gaps: [],
+    findings: [{ ...first, repo: "shop", package: "shop-only@1" }],
+  });
+  db.save(r);
+}
+test("Slack settings select one delivery method and require a channel ID", () => {
+  expect(settings.parse({ ...c, slack: bot }).slack).toEqual(bot);
+  for (const bad of [
+    { ...bot, channelId: "#alerts" },
+    { ...bot, channelId: "D0123456789" },
+    { ...bot, webhookEnv: "HOOK" },
+    { botTokenEnv: "BOT" },
+    { ...bot, botTokenEnv: "xoxb-value" },
+  ]) {
+    expect(settings.safeParse({ ...c, slack: bad }).success).toBe(false);
+  }
+});
+test("Slack posts one summary and one non-broadcast reply per repository, with grouped literal evidence", async () => {
+  slackFixture();
+  const messages: any[] = [];
+  const waits: number[] = [];
+  const mock = async (url: unknown, options: any) => {
+    expect(url).toBe("https://slack.com/api/chat.postMessage");
+    expect(options.headers.Authorization).toBe("Bearer xoxb-fake");
+    expect(options.redirect).toBe("error");
+    messages.push(JSON.parse(options.body));
+    return Response.json({
+      ok: true,
+      channel: bot.channelId,
+      ts: messages.length + ".001",
+    });
+  };
+  const io = {
+    ...services,
+    slack: (
+      destination: NonNullable<Config["slack"]>,
+      message: Parameters<typeof slack>[1],
+    ) =>
+      slack(
+        destination,
+        message,
+        mock as unknown as typeof fetch,
+        async (ms) => {
+          waits.push(ms);
+        },
+      ),
+  };
+  await tick(db, monday, io);
+  await tick(db, monday, io);
+  expect(messages).toHaveLength(3);
+  const [parent, project, shop] = messages;
+  expect(parent.thread_ts).toBeUndefined();
+  expect(parent.text).toContain("3 new urgent findings across 2 repositories");
+  expect(parent.text).toContain(
+    "1 with known exploitation (KEV) · 2 other critical",
+  );
+  expect(JSON.stringify(parent)).not.toContain("CVE-");
+  for (const msg of messages) {
+    expect(msg.channel).toBe(bot.channelId);
+    expect(msg.reply_broadcast).toBeUndefined();
+    expect(msg.mrkdwn).toBe(false);
+    expect(msg.unfurl_links).toBe(false);
+    expect(JSON.stringify(msg)).not.toContain("xoxb-");
+  }
+  expect(project.thread_ts).toBe("1.001");
+  expect(shop.thread_ts).toBe("1.001");
+  expect(project.text).toContain("project · 2 new urgent findings");
+  expect(shop.text).toContain("shop · 1 new urgent finding");
+  const rows = project.blocks[0].elements;
+  expect(rows).toHaveLength(3);
+  expect(rows[1].elements[1]).toEqual({ type: "text", text: "CVE-2026-2345" });
+  expect(rows[1].elements[2].text).toContain("<!channel> dep@2");
+  expect(rows[2].elements[1]).toEqual({
+    type: "link",
+    text: "CVE-2026-1234",
+    url: "https://example.test/advisory",
+  });
+  expect(rows[2].elements[2].text).toBe("  ·  dep@1.2.3 → 1.2.4");
+  expect(JSON.stringify(project)).not.toMatch(/shop-only|quiet|javascript:/);
+  expect(JSON.stringify(shop)).not.toContain("dep@");
+  expect(waits).toEqual([1000, 1000]);
+});
+test("a failed thread resumes only missing replies after restart, separate from new findings", async () => {
+  slackFixture();
+  const calls: Parameters<typeof slack>[1][] = [];
+  const io = {
+    ...services,
+    slack: async (_: unknown, message: Parameters<typeof slack>[1]) => {
+      calls.push(message);
+      if (calls.length === 3) throw Error("offline");
+      return calls.length + ".001";
+    },
+  };
+  await expect(tick(db, monday, io)).rejects.toThrow("Slack");
+  expect(db.get("slackThread")).not.toContain("xoxb-fake");
+  r.projects[0].findings.push({
+    ...r.projects[0].findings[0],
+    id: "CVE-2026-9999",
+  });
+  db.save(r);
+  const reopened = new Store(c);
+  try {
+    await tick(reopened, monday, io);
+    await tick(reopened, monday, io);
+    expect(calls.map((m) => m.thread_ts)).toEqual([
+      undefined,
+      "1.001",
+      "1.001",
+      "1.001",
+      undefined,
+      "5.001",
+    ]);
+    expect(calls[3].text).toContain("shop");
+    expect(calls[4].text).toContain("1 new urgent finding across 1 repository");
+    expect(JSON.stringify(calls[5])).toContain("CVE-2026-9999");
+    expect(reopened.get("slackThread")).toBe("");
+  } finally {
+    reopened.db.close();
+  }
+});
+test("failed threads never resume in another channel", async () => {
+  slackFixture();
+  const io = {
+    ...services,
+    slack: async (_: unknown, m: Parameters<typeof slack>[1]) => {
+      if (m.thread_ts) throw Error("offline");
+      return "1.001";
+    },
+  };
+  await expect(tick(db, monday, io)).rejects.toThrow("Slack");
+  c.slack = { ...bot, channelId: "C0123456790" };
+  const parents: (string | undefined)[] = [];
+  await tick(db, monday, {
+    ...services,
+    slack: async (_, m) => {
+      parents.push(m.thread_ts);
+      return "2.001";
+    },
+  });
+  expect(parents).toEqual([undefined, "2.001", "2.001"]);
+});
+test("Slack honors Retry-After and rejects API errors, missing timestamps and mismatched channels", async () => {
+  process.env.GSM_TEST_SLACK_BOT = "xoxb-fake";
+  const waits: number[] = [];
+  const message = { text: "summary", blocks: [] };
+  const responses = [
+    new Response("", { status: 429, headers: { "retry-after": "3" } }),
+    Response.json({ ok: true, ts: "2.003", channel: bot.channelId }),
+  ];
+  const mock = async () => responses.shift()!;
+  expect(
+    await slack(bot, message, mock as unknown as typeof fetch, async (ms) => {
+      waits.push(ms);
+    }),
+  ).toBe("2.003");
+  expect(waits).toEqual([3000]);
+  for (const result of [
+    { ok: false, error: "not_in_channel" },
+    { ok: true, channel: bot.channelId },
+    { ok: true, channel: "C999999999", ts: "2.345" },
+  ]) {
+    responses.push(Response.json(result));
+    await expect(
+      slack(bot, message, mock as unknown as typeof fetch),
+    ).rejects.toThrow("Slack rejected");
+  }
+});
+test("incoming webhooks group repositories in one post and keep oversized reports bounded", async () => {
+  slackFixture();
+  c.slack = { webhookEnv: "GSM_TEST_HOOK" };
+  const sent: Parameters<typeof slack>[1][] = [];
+  const io = {
+    ...services,
+    slack: async (_: unknown, message: Parameters<typeof slack>[1]) => {
+      sent.push(message);
+    },
+  };
+  await tick(db, monday, io);
+  expect(sent).toHaveLength(1);
+  expect(sent[0].blocks).toHaveLength(4);
+  expect(JSON.stringify(sent[0].blocks[2])).toContain("project · 2 new urgent");
+  expect(JSON.stringify(sent[0].blocks[3])).toContain("shop · 1 new urgent");
+  r.projects[0].findings.push({
+    ...r.projects[0].findings[0],
+    id: "oversized",
+    package: "x".repeat(50000),
+  });
+  db.save(r);
+  await tick(db, monday, io);
+  expect(JSON.stringify(sent[1])).toContain("gsm findings alpha");
+  expect(JSON.stringify(sent[1]).length).toBeLessThan(4000);
+});
+
+test("switching from a webhook to a bot only threads newly discovered findings", async () => {
+  slackFixture();
+  const messages: Parameters<typeof slack>[1][] = [];
+  const io = {
+    ...services,
+    slack: async (_: unknown, message: Parameters<typeof slack>[1]) => {
+      messages.push(message);
+      return messages.length + ".005";
+    },
+  };
+  c.slack = { webhookEnv: "GSM_TEST_HOOK" };
+  await tick(db, monday, io);
+  c.slack = bot;
+  await tick(db, monday, io);
+  expect(messages).toHaveLength(1);
+  r.projects[0].findings.push({
+    ...r.projects[0].findings[0],
+    id: "CVE-2026-9876",
+  });
+  db.save(r);
+  await tick(db, monday, io);
+  expect(messages).toHaveLength(3);
+  expect(messages[1].text).toContain(
+    "1 new urgent finding across 1 repository",
+  );
+  expect(messages[2].thread_ts).toBe("2.005");
+  expect(JSON.stringify(messages[2])).toContain("CVE-2026-9876");
+  expect(JSON.stringify(messages[2])).not.toContain("CVE-2026-1234");
 });

@@ -65,7 +65,15 @@ export const settings = z
         smtpUrlEnv: env,
       })
       .optional(),
-    slack: z.strictObject({ webhookEnv: env }).optional(),
+    slack: z
+      .union([
+        z.strictObject({ webhookEnv: env }),
+        z.strictObject({
+          botTokenEnv: env,
+          channelId: z.string().regex(/^[CG][A-Z0-9]{8,}$/),
+        }),
+      ])
+      .optional(),
   })
   .superRefine((c, ctx) => {
     if (c.github?.activeDays && c.github.auth && "appId" in c.github.auth)
